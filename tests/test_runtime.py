@@ -41,10 +41,41 @@ class DuplexTests(unittest.TestCase):
             self.assertEqual(device.tick(SILENCE), SILENCE)
         self.assertIn(VOICE * 3, turns[0].pcm)
         self.assertEqual(turns[0].end_ms, 4 * MS)
-        # A new answer during inference cannot bypass the next question.
-        device.tick(VOICE)
-        device.tick(VOICE)
-        self.assertTrue(device.stopped)
+        # Speech resuming just as the next prompt is ready keeps the floor.
+        draft = Reply('draft', 'information', False, True, BOT * 5)
+        device.replies.put((turns[0], draft))
+        for _ in range(4):
+            self.assertEqual(device.tick(VOICE), SILENCE)
+        for _ in range(ENDPOINT + 1):
+            self.assertEqual(device.tick(SILENCE), SILENCE)
+        self.assertTrue(turns[1].continuation)
+        self.assertEqual(turns[1].start_ms, turns[0].start_ms)
+        self.assertIn(VOICE * 4, turns[1].pcm)
+        self.assertIs(device.prompt, prompt)
+        final = Reply('final', 'information', False, True, BOT, 'all words')
+        device.replies.put((turns[1], final))
+        self.assertEqual(device.tick(SILENCE), BOT)
+        self.assertEqual([t['text'] for t in device.transcript], ['question', 'all words', 'final'])
+
+    def test_pause_does_not_split_the_answer(self):
+        turns = []
+        device = Duplex(Reply('question', 'probe', False, True, BOT), turns.append,
+                        vad=lambda b: b == VOICE)
+        for block in [SILENCE] + [VOICE] * 8 + [SILENCE] * 29 + [VOICE] * 5 + [SILENCE] * ENDPOINT:
+            device.tick(block)
+        self.assertEqual(len(turns), 1)
+        self.assertIn(VOICE * 8 + SILENCE * 29 + VOICE * 5, turns[0].pcm)
+
+    def test_cannot_speak_past_a_gate_during_inference(self):
+        for stage in ('consent', 'age'):
+            turns = []
+            device = Duplex(Reply('gate', stage, False, False, BOT), turns.append,
+                            vad=lambda b: b == VOICE)
+            for block in [SILENCE] + [VOICE] * 4 + [SILENCE] * ENDPOINT + [VOICE] * 2:
+                device.tick(block)
+            self.assertIsNone(turns[-1])
+            self.assertTrue(device.stopped)
+            self.assertFalse(device.audio)
 
     def test_real_silero_silence_never_interrupts(self):
         turns = []
@@ -144,6 +175,42 @@ class CallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved, self.out.exists())
         if saved:
             return json.loads((self.out / 'call.json').read_text())
+
+    async def run_live(self, hypotheses, stage):
+        """Run call with a participant who does not wait for the next cue."""
+        async def drive(device, files, demo):
+            injected = False
+            for _ in range(20000):
+                if device.stopped:
+                    return
+                if not device.pending and not device.playing and not device.prompt.done:
+                    for block in [VOICE] * 8 + [SILENCE] * ENDPOINT:
+                        device.tick(block)
+                if device.prompt.stage == stage and device.pending and not injected:
+                    injected = True
+                    for block in [VOICE] * 8 + [SILENCE] * ENDPOINT:
+                        device.tick(block)
+                device.tick(SILENCE)
+                await asyncio.sleep(0)
+            self.fail('call stalled')
+
+        with patch('lingala.runtime.play_files', drive):
+            return await self.run_files(hypotheses)
+
+    async def test_continuation_changes_probe_not_question_count(self):
+        record = await self.run_live(['Nandimi', 'Oui', 'Mangwele', 'pasi', 'Baninga',
+                                      'Maman', 'Suka'], 'perception')
+        self.assertEqual(record['answers']['perception'], 'Mangwele pasi')
+        self.assertIn('pasi', record['transcript'][2]['text'])
+        self.assertEqual(len(record['latency_ms']), 4)
+        self.assertEqual(len(record['transcript']), 9)
+        self.assertEqual(record['transcript'][1]['end_ms'] - record['transcript'][1]['start_ms'],
+                         (16 + ENDPOINT) * MS)
+
+    async def test_continuation_never_erases_a_refusal(self):
+        for parts in (['Pasi', 'Naboyi'], ['Pasi', ''], ['Naboyi'], ['?']):
+            with self.subTest(parts=parts):
+                self.assertIsNone(await self.run_live(['Nandimi', 'Oui', *parts], 'perception'))
 
     async def test_long_answer_is_one_turn_and_can_end_in_withdrawal(self):
         short = VOICE * 8
