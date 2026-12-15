@@ -151,12 +151,21 @@ class _Relay:
         # Drop old output immediately, but keep any new user speech in between.
         if content.get('interrupted') and not self.interrupted:
             self.interrupted = True
-            self.heard = self.prompt = ''
+            self.prompt = ''
+            # Only a reply that reached playback separates two user turns.
+            # Before the first PCM, Gemini may have mistaken a pause for an
+            # endpoint. Keep that caption when the user continues speaking.
+            if self.playing:
+                self.heard = ''
+            elif self.heard:
+                self.heard = self.heard.rstrip() + ' '
             self._activity()
             await self.ws.send_json({'event': 'interrupted'})
         text = content.get('inputTranscription', {}).get('text', '')
         if text:
             self._activity()
+            if self.heard.endswith(' '):
+                text = text.lstrip()
             self.heard = (self.heard + text)[:MAX_CAPTION]
             await self.ws.send_json({'event': 'partial', 'heard': self.heard.strip()})
         if not self.interrupted:

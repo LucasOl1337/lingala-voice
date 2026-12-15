@@ -172,6 +172,30 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.ws.receive_bytes(timeout=2), b'cd')
         await self.expect(event='turn', heard='Wait!', prompt='New')
 
+    async def test_barge_in_then_continuation_before_reply_keeps_only_new_caption(self):
+        await self.connect()
+        await self.upload()
+        await self.content(inputTranscription={'text': 'Quanto é?'}, modelTurn={'parts': [part(FRAME)]})
+        await self.expect(event='partial', heard='Quanto é?')
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), FRAME)
+        await self.upload()
+        await self.content(interrupted=True, turnComplete=True)
+        await self.expect(event='interrupted')
+        await self.content(inputTranscription={'text': 'Três, não, quatro.'},
+                           outputTranscription={'text': 'Descartar'}, modelTurn={'parts': [part(bytes(4))]})
+        await self.expect(event='partial', heard='Três, não, quatro.')
+        await self.upload()
+        await self.content(interrupted=True)
+        await self.expect(event='interrupted')
+        await self.content(turnComplete=True)
+        await self.content(inputTranscription={'text': 'Qual foi o palpite?'})
+        caption = 'Três, não, quatro. Qual foi o palpite?'
+        await self.expect(event='partial', heard=caption)
+        await self.content(outputTranscription={'text': 'Quatro.'}, modelTurn={'parts': [part(FRAME)]},
+                           turnComplete=True)
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), FRAME)
+        await self.expect(event='turn', heard=caption, prompt='Quatro.')
+
     async def test_hybrid_preserves_every_frame_and_reopens_after_confirmed_pause(self):
         self.enterContext(patch.object(duplex, 'BURST_SECONDS', 2))
         await self.connect()
