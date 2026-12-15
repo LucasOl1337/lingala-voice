@@ -1,0 +1,7 @@
+# Optional CPU speech on top of requirements.lock, Linux x86_64 / Python 3.11.
+# Install with --target DIR --no-deps --only-binary=:all: and add DIR to PYTHONPATH.
+av==18.1.1
+ctranslate2==4.9.3
+faster-whisper==1.2.1
+pathvalidate==3.3.1
+piper-tts==1.9.1
