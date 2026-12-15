@@ -23,7 +23,7 @@ export function describe({ lang, voice, brain, cloud, stream }, auto) {
 function allowed({ lang, voice, brain }) {
   // O catálogo local não anuncia as IAs do site. Selecionar não requer acesso.
   if (site && voice !== 'local') {
-    return (lang === 'pt' || lang === 'en') && (voice === native || voice === 'elevenlabs') && pairs[voice] === brain;
+    return ['pt', 'en', 'ln'].includes(lang) && (voice === native || voice === 'elevenlabs') && pairs[voice] === brain;
   }
   if (!options?.languages.includes(lang) || !options.voices.includes(voice) || !options.brains.includes(brain)) return false;
   if ((voice !== 'local' || brain !== 'rules') && (!privateHost || lang === 'ln')) return false;
@@ -148,13 +148,15 @@ function updateMenus(event) {
       ? 'elevenlabs' : voices.find(v => pair(v, brain.value));
   }
   voice.disabled = false;
-  const locked = [];
-  if (!site && (!privateHost || (options.voices.length === 1 && options.brains.length === 1)))
-    locked.push('Nuvem desativada aqui.');
-  else if (lang.value === 'ln') locked.push('Lingala usa só voz local e entrevista com regras.');
-  else if (options && !pair('local', 'rules')) locked.push('Sem voz local neste idioma.');
-  el('availability').textContent = locked.join(' ');
   const config = selected();
+  let availability = '';
+  if (!site && (!privateHost || (options.voices.length === 1 && options.brains.length === 1)))
+    availability = 'Nuvem desativada aqui.';
+  else if (!site && config.lang === 'ln') availability = 'Lingala usa só voz local e entrevista com regras.';
+  else if (site && config.lang === 'ln' && config.voice === native)
+    availability = 'Gemini Live em lingala é experimental. O Google não lista esse idioma. Alternativa: ElevenLabs com Gemini.';
+  else if (options && !pair('local', 'rules')) availability = 'Sem voz local neste idioma.';
+  el('availability').textContent = availability;
   const purpose = config.brain === 'rules' ? 'Entrevista sobre vacinas.' : 'Conversa livre.';
   el('purpose').textContent = config.stream ? 'Conversa livre. Você fala primeiro.' : `${purpose} Até 20 s por fala.`;
   let privacy = 'O servidor do aplicativo processa o áudio em memória, sem enviar a terceiros.';
