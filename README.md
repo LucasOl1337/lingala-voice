@@ -1,10 +1,12 @@
 # Lingala voice interview
 
-A local Python and Pipecat interviewer asks how people think about vaccines. The participant can answer in their own words, skip a question, speak over the interviewer or stop. The interview stays in Lingala, with limited support for French in the answers.
+A local Python and Pipecat interviewer asks how people think about vaccines. Participants can answer in their own words, skip a question, interrupt a follow-up or stop. The interview stays in Lingala, with limited support for French in the answers.
 
-[Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0) · [Listen to the sample](sample/call.wav) · [Read the sample record](sample/call.json)
+[Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.1.0) · [Listen to the sample](sample/call.wav) · [Read the sample record](sample/call.json)
 
-[![Watch the English walkthrough with the Lingala interview and interruption replay](docs/walkthrough.jpg)](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0)
+[![Watch the English walkthrough with the Lingala interview and interruption replay](docs/walkthrough.jpg)](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.1.0)
+
+**Use fictional data only.** This prototype is not a substitute for consent checks by a human. Do not use v1.0.0 to interview people: it could retain an interview after a later age correction or a request to stop. See [what the adversarial tests found](docs/quality.md).
 
 ## Run the demo
 
@@ -38,6 +40,8 @@ The interviewer explains participation and local recording, asks for verbal cons
 The first open question is **“Soki oyoki liloba mangwele, okanisaka nini?”** (What comes to mind when you hear the word vaccines?). Listen for the follow-up. If the participant mentions *pasi* (pain), the interviewer asks what brought that to mind. After the follow-up it asks about trusted information sources, invites a final thought and thanks the participant.
 
 ## Verify the run
+
+The [audio acceptance suite](docs/acceptance.md) runs seven additional cases, including a late age correction and a withdrawal. Its negative cases must not produce call files.
 
 The unit suite works without speech weights. The second command uses the Python standard library to compare the mixed recording with the fourth participant WAV. It checks that both voices were audible before the cut and that only the participant remained immediately afterwards.
 
@@ -79,16 +83,18 @@ For a recognized refusal, expect `Stopped (declined)`, exit status 1 and no call
 
 ## Spoken controls
 
-The agent continues in Lingala. The recognizer handles some short French phrases, but it does not translate French. In the demo, the participant says *au centre de santé* (at the health center) in a Lingala answer. These are examples the dialogue understands **if transcribed correctly**:
+The agent continues in Lingala. The recognizer handles some short French phrases, but it does not translate French. In the demo, the participant says *au centre de santé* (at the health center) in a Lingala answer. For voice input, use the longer Lingala phrases below. The right column gives their meaning, not alternative commands.
 
-| Intent | Lingala | French |
+| Intent | Example in Lingala | Meaning |
 | --- | --- | --- |
-| Agree to participate | Nandimi | Oui, j’accepte |
-| Repeat the question | Zongela | Répétez |
-| Skip a qualitative question | Toleka | Je passe |
-| End the interview | Nalingi kotika lisolo | Arrêtez |
+| Agree to participate | Nandimi kosangana | I agree to take part. |
+| Repeat the question | Zongela motuna | Repeat the question. |
+| Skip a qualitative question | Toleka motuna oyo | Let’s skip this question. |
+| End the interview | Nalingi kokoba te | I don’t want to continue. |
 
-An ambiguous answer to either opening check gets one clarification. An unresolved check ends the interview rather than assuming agreement. Use Ctrl+C if speech recognition misses a stop request.
+The dialogue can handle some French text, but the Lingala recognizer often mishears short French commands. For example, in a synthetic test it transcribed *Arrêtez* as *amente*. **Use Ctrl+C to stop immediately without relying on recognition.**
+
+An ambiguous answer to either opening check gets one clarification. An unresolved check ends the interview rather than assuming agreement. Interrupting a disclosure also stops the interview without saving.
 
 ## Reading the output
 
