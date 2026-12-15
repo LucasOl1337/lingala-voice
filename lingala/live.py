@@ -85,7 +85,8 @@ def configure(message, options):
             or brain not in ('rules', 'gemini', 'grok', NATIVE)
             or (voice == NATIVE) != (brain == NATIVE)
             or config.cloud is not (voice != 'local' or brain != 'rules')
-            or (lang == 'ln' and config.cloud)
+            or (lang == 'ln' and config.cloud
+                and (config.stream is not True or lang not in options.get('streamLanguages', ())))
             or ('stream' in data and (config.stream is not True or STREAM_BRAINS.get(voice) != brain))):
         raise InvalidTurn
     if (lang not in options['languages'] or voice not in options['voices']

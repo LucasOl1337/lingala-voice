@@ -41,7 +41,8 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
     async def check_access(self, response, authorized):
         self.assertEqual(response.status, 200)
         self.assertEqual(response.headers['Cache-Control'], 'no-store')
-        self.assertEqual(await response.json(), dict(streams=STREAMS, authorized=authorized))
+        self.assertEqual(await response.json(), dict(streams=STREAMS, streamLanguages=['pt', 'en', 'ln'],
+                                                     authorized=authorized))
 
     async def login(self, headers=HEADERS):
         response = await self.client.post(ACCESS, headers=headers, json={'code': CODE})
@@ -128,17 +129,18 @@ class HostedTest(unittest.IsolatedAsyncioTestCase):
     async def test_stream_consent_each_time_and_exact_pairs(self):
         headers = await self.login()
         for config, runner in ((GEMINI, self.gemini), (ELEVEN, self.eleven)):
-            for lang in ('pt', 'en'):
+            for lang in ('pt', 'en', 'ln'):
                 ws = await self.connect(headers, dict(config, lang=lang))
                 self.assertEqual(runner.await_args.args[1], lang)
                 await ws.close()
-        self.assertEqual((self.gemini.await_count, self.eleven.await_count), (2, 2))
+        self.assertEqual((self.gemini.await_count, self.eleven.await_count), (3, 3))
 
     async def test_never_relay_other_modes_or_implicit_consent(self):
         headers = await self.login()
         legacy = GEMINI.copy()
         del legacy['stream']
-        for config in (legacy, dict(GEMINI, lang='ln'), dict(ELEVEN, lang='ln'),
+        for config in (legacy, dict(legacy, lang='ln'), dict(ELEVEN, lang='ln', cloud=False),
+                       dict(GEMINI, lang='fr'), dict(ELEVEN, lang='lin'),
                        dict(GEMINI, cloud=False), dict(ELEVEN, cloud=1), dict(GEMINI, stream=1),
                        dict(ELEVEN, stream=False), dict(ELEVEN, brain='grok'), dict(GEMINI, brain='gemini'),
                        dict(lang='pt', voice='local', brain='rules', cloud=False), dict(ELEVEN, extra=1)):

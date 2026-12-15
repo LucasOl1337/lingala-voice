@@ -110,6 +110,18 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
             closing.cancel()
             await asyncio.gather(closing, return_exceptions=True)
 
+    async def test_lingala_session_uses_kinshasa_language_and_utf8_captions(self):
+        setup = await self.connect(lang='ln')
+        instruction = setup['systemInstruction']['parts'][0]['text']
+        self.assertIn('Lingala', instruction)
+        self.assertIn('Kinshasa', instruction)
+        self.assertNotIn('Speak only in English', instruction)
+        await self.upload()
+        await self.content(inputTranscription={'text': 'Mbote!'},
+                           outputTranscription={'text': 'Mbote, ozali malamu?'}, turnComplete=True)
+        await self.expect(event='partial', heard='Mbote!')
+        await self.expect(event='turn', heard='Mbote!', prompt='Mbote, ozali malamu?')
+
     async def test_ready_continuous_stream_and_partial_captions(self):
         setup = await self.connect(ready=False)
         self.assertEqual(setup['model'], 'models/gemini-3.1-flash-live-preview')
@@ -257,7 +269,7 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_disabled_cloud_missing_key_and_bad_language_do_not_connect(self):
         for lang, cloud, key, error in (('en', 'true', KEY, 'provider'), ('pt', '1', ' ', 'provider'),
-                                        ('ln', '1', KEY, 'invalid')):
+                                        ('fr', '1', KEY, 'invalid')):
             self.env.update(LIVE_CLOUD=cloud, GEMINI_API_KEY=key)
             self.ws = await self.client.ws_connect('/live/' + lang)
             await self.closed(error)

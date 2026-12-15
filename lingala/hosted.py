@@ -23,8 +23,9 @@ MAX_SESSIONS = 64
 MAX_STREAMS = 2
 CONFIG_SECONDS = 10
 RELAYS = {live.NATIVE: duplex, 'elevenlabs': eleven_live}
-OPTIONS = dict(languages=('pt', 'en'), voices=tuple(RELAYS), brains=(live.NATIVE, 'gemini'),
-               streams=tuple(RELAYS))
+STREAM_LANGUAGES = ('pt', 'en', 'ln')
+OPTIONS = dict(languages=STREAM_LANGUAGES, voices=tuple(RELAYS), brains=(live.NATIVE, 'gemini'),
+               streams=tuple(RELAYS), streamLanguages=STREAM_LANGUAGES)
 
 
 def _check(request, *, require_origin=True):
@@ -84,7 +85,8 @@ def create_app(access_sha256):
             revoke(token)
             token = ''
 
-        response = web.json_response(dict(streams=OPTIONS['streams'], authorized=valid(token)),
+        response = web.json_response(dict(streams=OPTIONS['streams'], streamLanguages=STREAM_LANGUAGES,
+                                          authorized=valid(token)),
                                      headers={'Cache-Control': 'no-store'})
         if request.method != 'GET':
             # The trailing slash excludes the legacy /live and /ws sockets.

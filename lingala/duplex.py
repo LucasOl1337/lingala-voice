@@ -53,13 +53,20 @@ class _Pause:
 def _setup(lang):
     model = os.environ.get('GEMINI_LIVE_MODEL', '').strip() or DEFAULT_MODEL
     model = model.removeprefix('models/')
-    language = 'Brazilian Portuguese' if lang == 'pt' else 'English'
+    language = {'pt': 'Brazilian Portuguese', 'en': 'English',
+                'ln': 'Lingala (Kinshasa, Democratic Republic of the Congo)'}[lang]
     instruction = (
         f'Speak only in {language}. Wait for the user to speak first. '
         'Have a natural conversation. Answer directly in one or two short sentences. '
         'Listen for corrections. If interrupted, follow the new request. '
         'Do not conduct an interview or ask for personal information.'
     )
+    if lang == 'ln':
+        instruction += (
+            ' The user is speaking Lingala, not French or Swahili. '
+            'Use natural spoken Lingala, not a translation. If unclear, ask in Lingala: '
+            'Okoki kozongela?'
+        )
     generation = {'responseModalities': ['AUDIO'], 'maxOutputTokens': 512}
     # 3.1 Flash Live uses thinkingLevel, not 2.5's thinkingBudget. Other
     # configured models may not support this field, so keep their defaults.
@@ -211,7 +218,7 @@ async def run(ws, lang):
     """Close both sockets on timeout, either disconnect or the last response."""
     error = None
     try:
-        if lang not in ('pt', 'en'):
+        if lang not in ('pt', 'en', 'ln'):
             raise _Invalid
         key = os.environ.get('GEMINI_API_KEY', '').strip()
         if os.environ.get('LIVE_CLOUD') != '1' or not key:
