@@ -23,17 +23,21 @@
           <path stroke="url(#ink)" d="M4 45v2 M13 43v6 M22 41v10 M31 44v4 M40 43v6 M49 40v12 M58 36v20 M67 25v42 M76 34v24 M85 38v16 M94 42v8 M103 39v14 M112 31v30 M121 23v46 M130 17v58 M139 29v34 M148 37v18 M157 40v12 M166 36v20 M175 26v40 M184 13v66 M193 4v84 M202 17v58 M211 25v42 M220 34v24 M229 39v14 M238 36v20 M247 23v46 M256 30v32 M265 39v14 M274 41v10 M283 36v20 M292 27v38 M301 31v30 M310 23v46 M319 34v24 M328 40v12 M337 43v6 M346 41v10 M355 39v14 M364 43v6 M373 44v4 M382 45v2"/>
         </svg>
         <h1>Entrevista em lingala</h1>
-        <p>Ouça perguntas sobre vacinas e acompanhe em português.</p>
-        <p>Responda por voz ou use exemplos sem microfone.</p>
-        <button id="start" class="primary">
+        <p>Escolha em português o que um participante fictício vai dizer.</p>
+        <p>Enviamos a fala em áudio e você confere a reação, sem usar o microfone.</p>
+        <div class="modes">
+        <button id="guided" class="primary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4.5Q6 2.5 8 3.7L20 11Q21.5 12 20 13L8 20.3Q6 21.5 6 19.5Z"/></svg>
-          Iniciar conversa
+          Testar em português
         </button>
+        <button id="start">Usar voz ou exemplos</button>
+        </div>
         <noscript>Ative o JavaScript para iniciar a entrevista.</noscript>
       </div>
       <footer>
         <strong>Teste para maiores de 18 anos. Use apenas dados fictícios.</strong>
         <p>O servidor processa áudio e respostas em memória, sem salvar em disco.</p>
+        <a href="clips/creditos.txt">Créditos dos áudios</a>
       </footer>
     </section>
 
@@ -43,8 +47,13 @@
     </header>
 
     <section hidden id="turn" aria-live="polite" aria-atomic="true">
+      <div id="comparison" hidden>
+        <p>Você escolheu: <strong id="chosen"></strong></p>
+        <p>Esperado: <span id="expected"></span></p>
+        <p><strong>Resultado:</strong> <span id="observed"></span></p>
+      </div>
       <div id="question">
-        <div class="label">Entrevistador · Lingala</div>
+        <div class="label" id="speaker">Entrevistador · Lingala</div>
         <h2 id="prompt" lang="ln"></h2>
         <p id="hint"></p>
       </div>
@@ -53,6 +62,11 @@
         <p id="heard" lang="ln"></p>
       </div>
       <p id="themes" hidden></p>
+      <details id="original" hidden>
+        <summary>Consultar o original em lingala</summary>
+        <div class="label">Entrevistador</div>
+        <button class="plain" id="listen" hidden>Ouvir a fala enviada</button>
+      </details>
     </section>
 
     <div id="dock" hidden>
@@ -67,6 +81,10 @@
         </button>
       </div>
       <div id="status" role="status"></div>
+      <div id="options" hidden>
+        <p id="instructions">Escolha a fala do participante fictício para enviar em áudio:</p>
+        <div id="choices" role="group" aria-labelledby="instructions"></div>
+      </div>
       <div class="actions">
         <button class="primary" id="record" data-states="ready">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
