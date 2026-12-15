@@ -1,8 +1,9 @@
+name: lingala-voice
 services:
-  web:
+  live:
     image: lingala-voice-web:1.1
     pull_policy: never
-    container_name: lingala-voice
+    container_name: lingala-voice-live
     command: ["python", "-m", "lingala.web"]
     user: "65532:65532"
     read_only: true
@@ -11,11 +12,25 @@ services:
     tmpfs:
       - /tmp:rw,nosuid,nodev,mode=1777
     volumes:
-      - /opt/lingala-voice/current:/app:ro
+      # Pin the candidate before switching the current symlink.
+      - /opt/lingala-voice/${LINGALA_RELEASE:-current}:/app:ro
       - /opt/lingala-voice/models:/models:ro
+      - type: bind
+        source: /opt/lingala-voice/live/deps
+        target: /live/deps
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: /opt/lingala-voice/live/models
+        target: /live/models
+        read_only: true
+        bind: {create_host_path: false}
     environment:
       PORT: "8765"
       WEB_ORIGIN: https://lingala.symbiose.si
+      PYTHONPATH: /live/deps
+      LIVE_MODELS: /live/models
+      LIVE_CLOUD: "0"
       HF_HUB_OFFLINE: "1"
       OMP_NUM_THREADS: "2"
       OPENBLAS_NUM_THREADS: "1"
@@ -25,10 +40,18 @@ services:
     # Host nginx reaches this address directly, without publishing a port.
     networks:
       default:
-        ipv4_address: 172.31.253.2
+        ipv4_address: 172.31.253.3
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3).close()"]
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import json, sys, urllib.request;
+          get = lambda path: json.load(urllib.request.urlopen('http://127.0.0.1:8765' + path, timeout=2));
+          sys.exit(not (get('/healthz') == {'ok': True} and
+          get('/live/options') == {'languages': ['ln', 'pt', 'en'], 'voices': ['local'], 'brains': ['rules']}))
       interval: 30s
       timeout: 5s
       start_period: 2m
