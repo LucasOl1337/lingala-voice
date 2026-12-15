@@ -1,4 +1,4 @@
-"""Loopback only. A browser peer, two ElevenLabs WS peers and a Gemini SSE peer."""
+"""Loopback only. Browser, Scribe WS, Flash WS or v3 HTTP, and Gemini SSE peers."""
 
 import asyncio
 import base64
@@ -13,6 +13,11 @@ from aiohttp.test_utils import TestClient, TestServer
 from lingala import eleven_live as live
 
 PCM = b'\x04\x01' * 320
+FLASH_INSTRUCTION = (
+    'Casual voice chat in {} only. Give the answer first, in one short '
+    'spoken sentence of at most 12 words. No preamble or formatting. Follow corrections. '
+    'Do not interview, request or repeat personal data, or assess age or consent.'
+)
 
 
 async def take(queue):
@@ -26,6 +31,9 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
                     'GEMINI_API_KEY': 'fake-chat'}
         self.enterContext(patch.object(live.live_cloud, 'os', SimpleNamespace(getenv=self.env.get)))
         self.scribes, self.voices, self.chats = asyncio.Queue(), asyncio.Queue(), asyncio.Queue()
+        self.streams = asyncio.Queue()
+        self.v3_response = None
+        self.redirected = []
 
         async def browser(request):
             ws = web.WebSocketResponse()
@@ -44,14 +52,30 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
             frames.put_nowait(None)
             return ws
 
-        async def gemini(request):
+        async def stream_response(request, queue, content_type):
             body = await request.json()
-            stream = web.StreamResponse(headers={'Content-Type': 'text/event-stream; charset=utf-8'})
+            stream = web.StreamResponse(headers={'Content-Type': content_type})
             await stream.prepare(request)
-            done = asyncio.Event()
-            self.chats.put_nowait((request, body, stream, done))
-            await done.wait()
+            done, disconnected = asyncio.Event(), asyncio.Event()
+            queue.put_nowait((request, body, stream, done, disconnected))
+            try:
+                await done.wait()
+            except asyncio.CancelledError:
+                disconnected.set()
+                raise
             return stream
+
+        async def gemini(request):
+            return await stream_response(request, self.chats, 'text/event-stream; charset=utf-8')
+
+        async def v3(request):
+            if self.v3_response is not None:
+                return self.v3_response
+            return await stream_response(request, self.streams, 'audio/pcm')
+
+        async def target(request):
+            self.redirected.append(request)
+            return web.Response(body=PCM)
 
         async def redirect(request):
             raise web.HTTPFound('/speech-to-text/realtime')
@@ -60,12 +84,15 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         app.router.add_get('/live/{lang}', browser)
         app.router.add_get('/speech-to-text/realtime', eleven)
         app.router.add_get('/text-to-speech/voice/multi-stream-input', eleven)
+        app.router.add_post('/v1/text-to-speech/voice/stream', v3)
+        app.router.add_route('*', '/target', target)
         app.router.add_post('/models/{model}:streamGenerateContent', gemini)
         app.router.add_get('/redirect/{path:.*}', redirect)
         self.client = TestClient(TestServer(app, handler_cancellation=True))
         self.addAsyncCleanup(self.client.close)
         await self.client.start_server()
         self.enterContext(patch.object(live, 'ELEVEN', str(self.client.make_url('/').with_scheme('ws')).rstrip('/')))
+        self.enterContext(patch.object(live, 'ELEVEN_HTTP', str(self.client.make_url('/v1'))))
         self.enterContext(patch.object(live, 'GEMINI', str(self.client.make_url('/models'))))
 
     async def expect(self, data):
@@ -87,20 +114,24 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
     async def connect(self, lang='pt', ready=True):
         self.ws = await self.client.ws_connect('/live/' + lang)
         stt, self.scribe, self.mic = await take(self.scribes)
-        tts, self.voice, self.tts = await take(self.voices)
         self.assertEqual(stt.headers['xi-api-key'], 'fake-stt')
-        self.assertEqual(tts.headers['xi-api-key'], 'fake-tts')
-        for request in (stt, tts):
-            self.assertNotIn('fake-', request.path_qs)
-            self.assertEqual(request.query['language_code'], lang)
+        self.assertNotIn('fake-', stt.path_qs)
+        self.assertEqual(stt.query['language_code'], lang)
         self.assertEqual(stt.query['model_id'], 'scribe_v2_realtime')
         self.assertEqual(stt.query['commit_strategy'], 'vad')
         self.assertEqual(stt.query['audio_format'], 'pcm_16000')
-        self.assertEqual(tts.query['model_id'], 'eleven_flash_v2_5')
-        self.assertEqual(tts.query['output_format'], 'pcm_24000')
-        await self.context('1')
+        if lang != 'ln':
+            tts, self.voice, self.tts = await take(self.voices)
+            self.assertEqual(tts.headers['xi-api-key'], 'fake-tts')
+            self.assertNotIn('fake-', tts.path_qs)
+            self.assertEqual(tts.query['language_code'], lang)
+            self.assertEqual(tts.query['model_id'], 'eleven_flash_v2_5')
+            self.assertEqual(tts.query['output_format'], 'pcm_24000')
+            await self.context('1')
         if ready:
             await self.ready()
+        if lang == 'ln':
+            self.assertTrue(self.voices.empty() and self.streams.empty())
 
     async def ready(self):
         await self.scribe.send_json({'message_type': 'session_started', 'session_id': 'private'})
@@ -122,13 +153,21 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         await self.scribe.send_json({'message_type': kind, 'text': text})
 
     async def chat(self):
-        request, body, self.stream, self.done = await take(self.chats)
+        request, body, self.stream, self.done, self.chat_cancelled = await take(self.chats)
         self.assertEqual(request.query, {'alt': 'sse'})
         self.assertEqual(request.headers['x-goog-api-key'], 'fake-chat')
         self.assertNotIn('fake-', str(body))
         self.assertIn('at most 12 words', str(body['systemInstruction']))
         self.assertEqual(body['generationConfig']['thinkingConfig'], {'thinkingLevel': 'MINIMAL'})
         return body
+
+    async def v3(self, text):
+        request, body, stream, done, disconnected = await take(self.streams)
+        self.assertEqual(request.query, {'output_format': 'pcm_24000'})
+        self.assertEqual(request.headers['xi-api-key'], 'fake-tts')
+        self.assertNotIn('x-goog-api-key', request.headers)
+        self.assertEqual(body, {'model_id': 'eleven_v3', 'language_code': 'ln', 'text': text})
+        return stream, done, disconnected
 
     async def reply(self, text, finish='STOP'):
         parts = [{'text': 'hidden', 'thought': True}, {'text': text}]
@@ -151,6 +190,120 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
     async def final(self, ctx):
         await self.voice.send_json({'contextId': ctx, 'isFinal': True})
 
+    async def test_lingala_uses_one_v3_post_after_stop_and_streams_even_pcm_before_eof(self):
+        self.assertEqual(live.live_cloud.LANGUAGES, ('pt', 'en'))
+        await self.connect('ln')
+        await self.upload()
+        await self.heard('Mbóte', partial=True)
+        await self.expect({'event': 'speech'})
+        await self.expect({'event': 'partial', 'heard': 'Mbóte'})
+        await self.heard('Mbóte!')
+        body = await self.chat()
+        instruction = body['systemInstruction']['parts'][0]['text']
+        self.assertIn('Kinshasa Lingala only', instruction)
+        self.assertIn('Never respond in French or English', instruction)
+        self.assertEqual(body['contents'], [{'role': 'user', 'parts': [{'text': 'Mbóte!'}]}])
+        await self.reply('Mbóte! Ozali ', finish=None)
+        with self.assertRaises(TimeoutError):
+            await asyncio.wait_for(self.streams.get(), .04)
+        await self.reply('malamu?')
+        prompt = 'Mbóte! Ozali malamu?'
+        stream, done, _ = await self.v3(prompt)
+        await stream.write(PCM + b'a')
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
+        await self.upload()
+        await stream.write(b'bcd')
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), b'abcd')
+        done.set()
+        await self.expect({'event': 'turn', 'heard': 'Mbóte!', 'prompt': prompt})
+        await self.heard('Ɛɛ')
+        await self.expect({'event': 'speech'})
+        body = await self.chat()
+        self.assertEqual(body['contents'][-2], {'role': 'model', 'parts': [{'text': prompt}]})
+        self.assertTrue(self.scribes.empty() and self.voices.empty() and self.streams.empty())
+        await self.ws.close()
+        self.assertIsNone(await take(self.mic))
+        await asyncio.wait_for(self.chat_cancelled.wait(), 2)
+
+    async def test_lingala_barge_in_cancels_sse_and_v3_and_keeps_only_user_text(self):
+        await self.connect('ln')
+        await self.heard('Yebisá')
+        await self.expect({'event': 'speech'})
+        await self.chat()
+        await self.reply('Nayoki yo malamu ', finish=None)
+        await self.heard('ngai')
+        await self.expect({'event': 'interrupted'})
+        await asyncio.wait_for(self.chat_cancelled.wait(), 2)
+        self.assertTrue(self.streams.empty())
+        await self.chat()
+        await self.reply('Ɛɛ!')
+        stream, _, cancelled = await self.v3('Ɛɛ!')
+        await stream.write(PCM + b'x')
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
+        await self.heard('lisolo', partial=True)
+        await self.expect({'event': 'interrupted'})
+        await self.expect({'event': 'partial', 'heard': 'Yebisá ngai lisolo'})
+        await asyncio.wait_for(cancelled.wait(), 2)
+        await self.heard('lisolo moko')
+        body = await self.chat()
+        heard = 'Yebisá ngai lisolo moko'
+        self.assertEqual(body['contents'], [{'role': 'user', 'parts': [{'text': heard}]}])
+        await self.reply('Yoká.')
+        stream, done, _ = await self.v3('Yoká.')
+        await stream.write(b'yz')
+        done.set()
+        self.assertEqual(await self.ws.receive_bytes(timeout=2), b'yz')
+        await self.expect({'event': 'turn', 'heard': heard, 'prompt': 'Yoká.'})
+        self.assertTrue(self.voices.empty() and self.streams.empty())
+
+    async def test_lingala_v3_fails_closed_without_redirect_or_fallback(self):
+        with self.assertNoLogs(level='WARNING'), patch.object(live, 'MAX_AUDIO', len(PCM)):
+            for response in (web.Response(status=307, headers={'Location': '/target'}),
+                             web.Response(status=403, text='private'), web.json_response({'error': 'private'}),
+                             web.Response(body=b''), web.Response(body=b'x'),
+                             web.Response(body=PCM + b'xx'), web.Response(body=b'RIFF' + b'00')):
+                with self.subTest(status=response.status, body_size=len(response.body or b'')):
+                    self.v3_response = response
+                    await self.connect('ln')
+                    await self.heard('Mbóte')
+                    await self.expect({'event': 'speech'})
+                    await self.chat()
+                    await self.reply('Mbóte!')
+                    await self.closed('provider')
+                    self.assertIsNone(await take(self.mic))
+        self.assertFalse(self.redirected)
+        self.assertTrue(self.voices.empty())
+
+    async def test_lingala_v3_disconnect_cancels_http_without_finishing_turn(self):
+        await self.connect('ln')
+        await self.heard('Mbóte')
+        await self.expect({'event': 'speech'})
+        await self.chat()
+        await self.reply('Mbóte!')
+        _, _, disconnected = await self.v3('Mbóte!')
+        await self.ws.close()
+        self.assertIsNone(await take(self.mic))
+        await asyncio.wait_for(disconnected.wait(), 2)
+
+    async def test_lingala_v3_rejects_split_container_and_truncated_sample(self):
+        for first, last in ((b'RI', b'FF'), (PCM, b'x')):
+            with self.subTest(last=last):
+                await self.connect('ln')
+                await self.heard('Mbóte')
+                await self.expect({'event': 'speech'})
+                await self.chat()
+                await self.reply('Mbóte!')
+                stream, done, _ = await self.v3('Mbóte!')
+                await stream.write(first)
+                if first == PCM:
+                    self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
+                else:
+                    with self.assertRaises(TimeoutError):
+                        await self.ws.receive(timeout=.04)
+                await stream.write(last)
+                done.set()
+                await self.closed('provider')
+
     async def test_audio_streams_before_gemini_stop_and_continues_listening(self):
         await self.connect(ready=False)
         with self.assertRaises(TimeoutError):
@@ -167,7 +320,7 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.chats.empty())
         await self.heard('Bom dia!')
         body = await self.chat()
-        self.assertIn('Brazilian Portuguese', str(body['systemInstruction']))
+        self.assertEqual(body['systemInstruction']['parts'][0]['text'], FLASH_INSTRUCTION.format('Brazilian Portuguese'))
         self.assertEqual(body['contents'], [{'role': 'user', 'parts': [{'text': 'Bom dia!'}]}])
         await self.reply('Bom dia! Que', finish=None)
         self.assertEqual(await take(self.tts), {'context_id': '1', 'text': 'Bom dia! ', 'flush': True})
@@ -198,7 +351,7 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         await self.heard('Make it')
         await self.expect({'event': 'speech'})
         body = await self.chat()
-        self.assertIn('English', str(body['systemInstruction']))
+        self.assertEqual(body['systemInstruction']['parts'][0]['text'], FLASH_INSTRUCTION.format('English'))
         await self.reply('An obsolete answer for', finish=None)
         self.assertEqual(await take(self.tts), {'context_id': '1', 'text': 'An obsolete answer ',
                                               'flush': True})
@@ -280,7 +433,8 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
             await self.closed('provider')
 
     async def test_opt_in_language_and_redirect_guards(self):
-        for language, flag, key, error in (('ln', '1', 'fake', 'invalid'), ('en', 'true', 'fake', 'provider'),
+        for language, flag, key, error in (('fr', '1', 'fake', 'invalid'), ('en', 'true', 'fake', 'provider'),
+                                           ('ln', '0', 'fake', 'provider'),
                                            ('pt', '1', ' ', 'provider')):
             self.env.update(LIVE_CLOUD=flag, GEMINI_API_KEY=key)
             self.ws = await self.client.ws_connect('/live/' + language)

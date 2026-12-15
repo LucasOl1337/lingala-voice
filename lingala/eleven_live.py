@@ -1,4 +1,4 @@
-"""Private /live relay: Scribe v2 Realtime -> Gemini SSE -> ElevenLabs Flash.
+"""Private /live relay: Scribe v2 Realtime -> Gemini SSE -> ElevenLabs Flash or v3.
 
 The caller checks loopback, origin and per-session opt-in. Only the browser
 and this conversation's sockets share state. No recording or session resume.
@@ -17,13 +17,16 @@ from . import live_cloud
 from .native_live import _no_redirect
 
 ELEVEN = 'wss://api.elevenlabs.io/v1'
+ELEVEN_HTTP = live_cloud.ELEVEN
 GEMINI = live_cloud.GEMINI
+LANGUAGES = {'pt': 'Brazilian Portuguese', 'en': 'English', 'ln': 'Kinshasa Lingala'}
 SESSION_SECONDS = 600
 SETUP_SECONDS = 15
 IDLE_SECONDS = 90
 ANSWER_SECONDS = 25
 MAX_TURNS = 12
 MAX_AUDIO = 30 * 24_000 * 2
+CONTAINER_HEADERS = (b'RIFF', b'ID3', b'OggS', b'fLaC')
 FRAME_BYTES = 640  # 20 ms, PCM16LE mono at 16 kHz
 BURST_SECONDS = 1
 
@@ -53,12 +56,14 @@ async def _events(content):
 
 async def _generate(client, brain, lang, history):
     key, model = brain
-    language = 'Brazilian Portuguese' if lang == 'pt' else 'English'
     instruction = (
-        f'Casual voice chat in {language} only. Give the answer first, in one short '
+        f'Casual voice chat in {LANGUAGES[lang]} only. Give the answer first, in one short '
         'spoken sentence of at most 12 words. No preamble or formatting. Follow corrections. '
         'Do not interview, request or repeat personal data, or assess age or consent.'
     )
+    if lang == 'ln':
+        instruction += (' Respond only in natural Lingala as spoken in Kinshasa. '
+                        'Never respond in French or English, even if the user switches languages.')
     config = {'maxOutputTokens': 128}
     if model.startswith(('gemini-3-flash', 'gemini-3.1-flash-lite')):
         config['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
@@ -101,9 +106,9 @@ class _Answer:
         # Durations only, relative to Scribe's commit. No session identifiers.
         self.timing[name] = round((monotonic() - self.committed) * 1000)
 
-    async def speak(self, tts, stream):
+    async def phrases(self, stream, *, early):
         # Flash normally buffers at least 50 characters. Flush the first short
-        # phrase immediately, but don't break a word at an SSE token boundary.
+        # phrase immediately. HTTP v3 needs the complete answer after STOP.
         sent = 0
         async for text, final in stream:
             if text.strip() and 'firstTextMs' not in self.timing:
@@ -111,13 +116,13 @@ class _Answer:
             self.prompt += text
             if len(self.prompt) > 500:
                 raise ValueError
-            if final:
+            if final or not early:
                 continue
             end = self.prompt.rfind(' ') + 1
             phrase = self.prompt[:end].rstrip()
             if not sent and (phrase.endswith(('.', '!', '?', ',', ':')) or len(phrase.split()) >= 3):
                 self.mark('firstFlushMs')
-                await tts.send_json({'context_id': self.context, 'text': phrase + ' ', 'flush': True})
+                yield phrase
                 sent = end
         if not self.prompt.strip():
             raise ValueError
@@ -125,9 +130,7 @@ class _Answer:
         if tail:
             if not sent:
                 self.mark('firstFlushMs')
-            await tts.send_json({'context_id': self.context, 'text': tail + ' ', 'flush': True})
-        self.closed = True
-        await tts.send_json({'context_id': self.context, 'close_context': True})
+            yield tail
 
 
 class _Relay:
@@ -136,6 +139,7 @@ class _Relay:
         self.lang = lang
         self.deadline = deadline
         self.scribe = None
+        self.tts = None  # Only Flash uses a persistent TTS WebSocket.
         self.turns = 0
         self.answer = None
         self.history = []
@@ -182,11 +186,20 @@ class _Relay:
                 '/speech-to-text/realtime', stt_key, model_id='scribe_v2_realtime',
                 audio_format='pcm_16000', commit_strategy='vad', vad_silence_threshold_secs='0.3',
                 vad_threshold='0.35', min_speech_duration_ms='100', min_silence_duration_ms='100'))
-            synthesis = setup.create_task(connect(
-                f'/text-to-speech/{voice_id}/multi-stream-input', tts_key,
-                model_id='eleven_flash_v2_5', output_format='pcm_24000', inactivity_timeout='180'))
-        self.tts = synthesis.result()
-        await self._start_context('1')
+            synthesis = None
+            if self.lang != 'ln':
+                synthesis = setup.create_task(connect(
+                    f'/text-to-speech/{voice_id}/multi-stream-input', tts_key,
+                    model_id='eleven_flash_v2_5', output_format='pcm_24000', inactivity_timeout='180'))
+        if synthesis is None:
+            # Flash has no Lingala. Backpressure the HTTP stream behind the same
+            # single browser writer and stale-context filter as Flash.
+            self.v3_url = f'{ELEVEN_HTTP}/text-to-speech/{voice_id}/stream'
+            self.v3_key = tts_key
+            self.pcm = asyncio.Queue(maxsize=1)
+        else:
+            self.tts = synthesis.result()
+            await self._start_context('1')
         scribe = recognition.result()
         if (await scribe.receive_json()).get('message_type') != 'session_started':
             raise ValueError
@@ -201,7 +214,7 @@ class _Relay:
         old, self.answer = self.answer, None
         self.generation.cancel()
         await self.ws.send_json({'event': 'interrupted'})
-        if not old.closed:
+        if self.tts is not None and not old.closed:
             await self.tts.send_json({'context_id': old.context, 'close_context': True})
         if self.turns == MAX_TURNS:
             raise _Done
@@ -238,10 +251,46 @@ class _Relay:
         if self.partial_at is not None:
             self.answer.timing['partialToCommitMs'] = round((self.answer.committed - self.partial_at) * 1000)
             self.partial_at = None
-        if self.turns > 1:
+        if self.tts is not None and self.turns > 1:
             await self._start_context(self.answer.context)
         stream = _generate(client, brain, self.lang, self.history + [('user', heard)])
-        self.generation = tasks.create_task(self.answer.speak(self.tts, stream))
+        self.generation = tasks.create_task(self._speak(client, self.answer, stream))
+
+    async def _speak(self, client, answer, stream):
+        if self.tts is not None:
+            async for phrase in answer.phrases(stream, early=True):
+                await self.tts.send_json({'context_id': answer.context, 'text': phrase + ' ', 'flush': True})
+            answer.closed = True
+            await self.tts.send_json({'context_id': answer.context, 'close_context': True})
+            return
+
+        async for text in answer.phrases(stream, early=False):
+            await self._stream_v3(client, answer.context, text)
+        answer.closed = True
+        await self.pcm.put({'contextId': answer.context, 'isFinal': True})
+
+    async def _stream_v3(self, client, context, text):
+        body = {'model_id': 'eleven_v3', 'language_code': self.lang, 'text': text}
+        async with client.post(self.v3_url, params={'output_format': 'pcm_24000'},
+                               headers={'xi-api-key': self.v3_key}, json=body,
+                               allow_redirects=False) as response:
+            if response.status != 200 or response.content_type not in (
+                    'audio/pcm', 'audio/x-pcm', 'application/octet-stream'):
+                raise ValueError
+            pending = b''
+            async for chunk in response.content.iter_chunked(8192):
+                # HTTP boundaries can split a PCM16 sample or a container signature.
+                block = pending + chunk
+                if len(block) < 4 and any(h.startswith(block) for h in CONTAINER_HEADERS):
+                    pending = block
+                    continue
+                end = len(block) - len(block) % 2
+                pending = block[end:]
+                if end:
+                    await self.pcm.put({'contextId': context, 'audio': block[:end]})
+            if pending:
+                # The common audio validator rejects an incomplete final sample.
+                await self.pcm.put({'contextId': context, 'audio': pending})
 
     async def audio(self, event):
         if 'error' in event:
@@ -255,12 +304,14 @@ class _Relay:
                 raise ValueError
             return
         if event.get('audio'):
-            pcm = base64.b64decode(event['audio'], validate=True)
+            pcm = event['audio']
+            if self.tts is not None:
+                pcm = base64.b64decode(pcm, validate=True)
             if not answer.audio_bytes:
                 answer.mark('firstPcmMs')
             answer.audio_bytes += len(pcm)
             if (len(pcm) % 2 or answer.audio_bytes > MAX_AUDIO
-                    or pcm.startswith((b'RIFF', b'ID3', b'OggS', b'fLaC'))):
+                    or pcm.startswith(CONTAINER_HEADERS)):
                 raise ValueError
             await self.ws.send_bytes(pcm)
         if event.get('isFinal', event.get('is_final')) is True:
@@ -281,7 +332,8 @@ class _Relay:
         # One writer to the browser. If both sides are ready, the new speech
         # invalidates the old context before considering its next PCM block.
         transcript = tasks.create_task(self.scribe.receive_json())
-        audio = tasks.create_task(self.tts.receive_json())
+        receive_audio = self.tts.receive_json if self.tts is not None else self.pcm.get
+        audio = tasks.create_task(receive_audio())
         while True:
             done, _ = await asyncio.wait((transcript, audio), return_when=asyncio.FIRST_COMPLETED)
             if transcript in done:
@@ -289,14 +341,14 @@ class _Relay:
                 transcript = tasks.create_task(self.scribe.receive_json())
             if audio in done:
                 await self.audio(audio.result())
-                audio = tasks.create_task(self.tts.receive_json())
+                audio = tasks.create_task(receive_audio())
 
 
 async def run(ws, lang):
     """Run one opted-in conversation. Close both providers on any exit."""
     error = None
     try:
-        if lang not in live_cloud.LANGUAGES:
+        if not isinstance(lang, str) or lang not in LANGUAGES:
             raise _Invalid
         voice, brain = live_cloud._voice(), live_cloud._brain('gemini')
         if not voice or not brain:
