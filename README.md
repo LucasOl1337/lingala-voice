@@ -2,13 +2,13 @@
 
 A local Python and Pipecat interviewer asks how people think about vaccines. The participant can answer in their own words, skip a question, speak over the interviewer or stop. The interview stays in Lingala, with limited support for French in the answers.
 
-[Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0) · [Read the sample call](sample/call.json)
+[Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0) · [Listen to the sample](sample/call.wav) · [Read the sample record](sample/call.json)
 
 [![Watch the English walkthrough with the Lingala interview and interruption replay](docs/walkthrough.jpg)](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0)
 
 ## Run the demo
 
-Use Linux x86-64 with Docker. Allow space for the image and about 3.2 GiB for cached model weights. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
+Use Linux x86-64 with Docker and at least 6 GiB of available RAM. Allow space for the image and about 3.2 GiB for cached model weights. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
 
 ```sh
 git clone https://github.com/LucasOl1337/lingala-voice.git
@@ -29,6 +29,8 @@ docker run --rm --network=none --user "$(id -u):$(id -g)" \
 
 Play `out/call.wav` locally and inspect `out/call.json`. Use a fresh output directory for the next run. The program will not overwrite an existing call.
 
+**Just want to check the included recording?** Run `python3 tools/check_demo.py sample` from the repo root with Python 3.11. No model download or Docker setup is required.
+
 ## What to listen for
 
 The interviewer explains participation and local recording, asks for verbal consent, then asks **“Osili kokokisa mbula zomi na mwambe?”** (Have you turned 18?). It asks about vaccines only after two separate affirmative answers. Age is self-reported, not verified against an identity document.
@@ -42,6 +44,14 @@ The unit suite works without speech weights. The second command uses the Python 
 ```sh
 docker run --rm --network=none lingala-voice:local python -m unittest discover -s tests
 python3 tools/check_demo.py out
+```
+
+To include the model tests, mount the prepared weights and enable them explicitly:
+
+```sh
+docker run --rm --network=none --user "$(id -u):$(id -g)" \
+  -e LINGALA_TEST_MODELS=1 -v "$PWD/models:/models:ro" \
+  lingala-voice:local python -m unittest discover -s tests -v
 ```
 
 ## Try your own audio
@@ -93,7 +103,11 @@ Open `call.wav` and `call.json` together. The WAV mixes both voices, including p
 
 These are application timings, not microphone-to-ear measurements. Detection uses 32 ms audio blocks. The timing excludes hardware buffers and cannot tell how long the detector took to recognize the onset of speech.
 
+In the [sample](sample/call.json), the participant starts speaking during the pain follow-up at 60.672 s. Output stops at 60.736 s, **64 ms** later. The remaining 6.601 s of the planned prompt never play. The six measured replies take 1.76 to 2.34 s on this run. These timings are examples, not latency guarantees.
+
 ## Why this design
+
+[Pipecat](lingala/pipeline.py) connects the voice recognizer, interview policy and speech synthesizer. The [audio loop](lingala/audio.py) processes 16 kHz mono PCM, using Silero voice activity detection to distinguish speech from silence.
 
 - **Local audio instead of a phone or browser service.** The same interview can run against WAV input on a machine without a sound card. No phone number, web app or hosted speech API is needed.
 - **Separate listening from playback.** Waiting for a full transcription before stopping a prompt would talk over the participant. Voice activity can cut playback first. A transcript is needed only to decide what to say next.
@@ -104,6 +118,8 @@ These are application timings, not microphone-to-ear measurements. Detection use
 
 - Recognition: [Lingala w2v-BERT 2.0](https://huggingface.co/keystats/w2v-bert-2.0-lingala) by keystats (Apache 2.0).
 - Synthesis: [VITS OpenBible Lingala](https://huggingface.co/multilingual-tts/VITS-OpenBible-Lingala) by multilingual-tts (CC BY-SA 4.0).
+
+See [speech model notes](docs/speech.md) for pinned revisions, recording credits, setup troubleshooting and examples of recognition errors. In particular, the sample transcript contains *ou centre de sante* for the spoken *au centre de santé*.
 
 ## Scope and data handling
 
