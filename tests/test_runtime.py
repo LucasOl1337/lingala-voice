@@ -89,15 +89,32 @@ class DuplexTests(unittest.TestCase):
         self.assertFalse(device.interruptions)
         self.assertFalse(device.audio)
 
-    def test_speech_starting_in_last_gate_or_farewell_block_aborts(self):
+    def test_speech_starting_in_last_gate_or_refusal_block_aborts(self):
         for stage in ('consent', 'age', 'done'):
-            prompt = Reply('prompt', stage, stage == 'done', stage == 'done', BOT)
+            prompt = Reply('prompt', stage, stage == 'done', False, BOT)
             turns = []
             device = Duplex(prompt, turns.append, vad=lambda b: b == VOICE)
             device.tick(VOICE)
             device.tick(VOICE)
             self.assertEqual(turns, [None])
             self.assertNotEqual(device.stopped, 'finished')
+
+    def test_speech_starting_at_the_last_block_waits_for_asr(self):
+        turns = []
+        device = Duplex(Reply('bye', 'done', True, True, BOT), turns.append,
+                        vad=lambda b: b == VOICE)
+        for block in [VOICE] * 8 + [SILENCE] * (ENDPOINT + 100):
+            device.tick(block)
+        self.assertIsNone(device.stopped)
+        self.assertTrue(turns[0].farewell)
+        self.assertEqual(len(turns), 1)
+        # Don't accept the first courtesy if speech resumes before playback.
+        device.replies.put((turns[0], Reply('', 'done', True, True, heard='Merci')))
+        for block in [VOICE] * 8 + [SILENCE] * (ENDPOINT + 10):
+            device.tick(block)
+        self.assertIsNone(device.stopped)
+        self.assertTrue(turns[-1].continuation)
+        self.assertFalse(device.farewell_checked)
 
     def test_mix_saturates_without_wrap(self):
         loud = b'\xff\x7f\x00\x80'
@@ -186,7 +203,7 @@ class CallTests(unittest.IsolatedAsyncioTestCase):
                 if not device.pending and not device.playing and not device.prompt.done:
                     for block in [VOICE] * 8 + [SILENCE] * ENDPOINT:
                         device.tick(block)
-                if device.prompt.stage == stage and device.pending and not injected:
+                if device.prompt.stage == stage and (device.pending or device.prompt.done) and not injected:
                     injected = True
                     for block in [VOICE] * 8 + [SILENCE] * ENDPOINT:
                         device.tick(block)
@@ -196,6 +213,30 @@ class CallTests(unittest.IsolatedAsyncioTestCase):
 
         with patch('lingala.runtime.play_files', drive):
             return await self.run_files(hypotheses)
+
+    async def test_goodbye_overlap_needs_explicit_courtesy(self):
+        answers = ['Nandimi', 'Oui', 'Pasi', 'Baninga', 'Maman', 'Suka']
+        for last in ('', 'Merci?', 'Non merci', 'Tika!', 'Matondi, effacez tout',
+                     "Merci mais j'ai 17 ans", 'Nalingi koyeba makambo mosusu'):
+            with self.subTest(last=last):
+                self.assertIsNone(await self.run_live(answers + [last], 'done'))
+        record = await self.run_live(answers + ['Matondi mingi!'], 'done')
+        self.assertEqual(len(record['answers']), 4)
+        self.assertEqual(len(record['latency_ms']), 4)
+        self.assertEqual(record['transcript'][-1]['text'], 'Matondi mingi!')
+        self.assertTrue(record['transcript'][-2]['interrupted'])
+        self.assertEqual(record['interruptions'][0]['stage'], 'done')
+        self.assertNotIn('Nandimi', str(record))
+
+    async def test_extra_wav_is_not_ignored(self):
+        answers = ['Nandimi', 'Oui', 'Pasi', 'Baninga', 'Maman', 'Suka']
+        files = [VOICE * 8] * 6
+        self.assertIsNone(await self.run_files(answers, files=files + [SILENCE * 30]))
+        self.assertIsNone(await self.run_files(answers, files=files + [VOICE * 8] * 2))
+        self.assertIsNone(await self.run_files(answers + ['Tika!']))
+        record = await self.run_files(answers + ['Merci.'], files=files + [SILENCE * 15 + VOICE * 8])
+        self.assertEqual(record['transcript'][-1]['text'], 'Merci.')
+        self.assertFalse(record['interruptions'])
 
     async def test_continuation_changes_probe_not_question_count(self):
         record = await self.run_live(['Nandimi', 'Oui', 'Mangwele', 'pasi', 'Baninga',
