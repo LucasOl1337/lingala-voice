@@ -73,14 +73,14 @@ async function page(t, { host = origin, get = response(access(false)), options =
   return { w, $, select, start, requests, sockets, microphones, server };
 }
 
-test('PT e EN: ambos os menus funcionam antes da liberação e conservam a escolha', async t => {
+test('PT, LN e EN: ambos os menus funcionam antes da liberação e conservam a escolha', async t => {
   const pending = Promise.withResolvers();
   const { w, $, select, requests, sockets, microphones, start } = await page(t, { get: pending.promise });
   assert.equal($('voice').value, native);
   assert.equal($('brain').value, native);
   assert.deepEqual(requests.map(r => r.url).sort(), ['/live/access', '/live/options']);
   assert.doesNotMatch($('availability').textContent, /atalho|PC/);
-  for (const lang of ['pt', 'en']) {
+  for (const lang of ['pt', 'ln', 'en']) {
     select('lang', lang);
     for (const [voice, brain] of [[eleven, 'gemini'], ['local', 'rules'], [native, native]]) {
       select('voice', voice);
@@ -126,7 +126,34 @@ test('PT e EN: ambos os menus funcionam antes da liberação e conservam a escol
   assert(!$('cloud').checked && $('start').disabled);
 });
 
-test('Acesso já autorizado ainda exige aceite e não habilita pares inválidos nem nuvem em ln', async t => {
+test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por escolha', async t => {
+  const pending = Promise.withResolvers();
+  const { $, select, start } = await page(t, { get: response(access(true)), options: pending.promise });
+  $('cloud').click();
+  select('lang', 'ln');
+  assert.equal($('voice').value, native);
+  assert.equal($('brain').value, native);
+  assert.match($('availability').textContent, /Gemini Live em lingala é experimental.*Google não lista.*ElevenLabs com Gemini/);
+  assert.equal($('privacy').textContent, 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar.');
+  assert($('start').disabled && !$('authorization').hidden);
+  $('cloud').click();
+  pending.resolve({ ...local, languages: ['ln'] });
+  await tick();
+  assert($('cloud').checked && !$('start').disabled);
+  await start('/live/cloud', { lang: 'ln', voice: native, brain: native, cloud: true, stream: true });
+
+  $('cloud').click();
+  select('voice', eleven);
+  assert.equal($('brain').value, 'gemini');
+  assert.equal($('availability').textContent, '');
+  assert.equal($('privacy').textContent, 'A ElevenLabs recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
+    'O Google (Gemini) e a ElevenLabs recebem texto.');
+  assert($('start').disabled && !$('authorization').hidden);
+  $('cloud').click();
+  await start('/live/cloud', { lang: 'ln', voice: eleven, brain: 'gemini', cloud: true, stream: true });
+});
+
+test('Acesso já autorizado ainda exige aceite e não habilita pares inválidos', async t => {
   const { $, select, sockets, microphones, start } = await page(t, { get: response(access(true)) });
   assert($('start').disabled && !$('cloud').checked);
   assert($('code').closest('[hidden]'));
@@ -134,7 +161,8 @@ test('Acesso já autorizado ainda exige aceite e não habilita pares inválidos 
   assert(!$('start').disabled);
   select('voice', eleven);
   assert($('start').disabled);
-  for (const [lang, voice, brain] of [['pt', eleven, 'grok'], ['en', 'local', 'gemini'], ['en', eleven, 'rules'], ['ln', native, native]]) {
+  for (const [lang, voice, brain] of [['pt', eleven, 'grok'], ['en', 'local', 'gemini'], ['en', eleven, 'rules'],
+    ['ln', native, 'gemini'], ['ln', eleven, native]]) {
     $('lang').value = lang;
     $('voice').value = voice;
     $('brain').value = brain;
@@ -144,11 +172,14 @@ test('Acesso já autorizado ainda exige aceite e não habilita pares inválidos 
     assert.equal(microphones.length + sockets.length, 0);
   }
   select('lang', 'ln');
+  select('voice', 'local');
   const config = { lang: 'ln', voice: 'local', brain: 'rules', cloud: false };
   assert($('authorization').hidden);
+  assert.equal($('availability').textContent, '');
   await start('/live', config);
-  select('lang', 'pt');
   select('voice', native);
+  select('lang', 'pt');
+  assert.equal($('availability').textContent, '');
   await start('/live', config, 'auto');
   assert.equal(microphones.length, 1);
 });
@@ -192,4 +223,16 @@ test('Outros origins não consultam acesso, mesmo em outra porta ou HTTP', async
     assert.equal($('voice').value, 'local');
     assert(!$('start').disabled && $('access').hidden);
   }
+});
+
+test('Localhost mantém LN só local mesmo quando anuncia as duas IAs', async t => {
+  const options = { ...local, voices: ['local', eleven, native], brains: ['rules', 'gemini', native, 'grok'] };
+  const { $, select } = await page(t, { host: 'http://localhost:30001', options });
+  assert.equal($('voice').value, native);
+  select('lang', 'ln');
+  const enabled = id => Array.from($(id).options).filter(o => !o.disabled).map(o => o.value);
+  assert.deepEqual(enabled('voice'), ['local']);
+  assert.deepEqual(enabled('brain'), ['rules']);
+  assert.match($('availability').textContent, /só voz local/);
+  assert($('authorization').hidden && !$('start').disabled && !$('auto').disabled);
 });
