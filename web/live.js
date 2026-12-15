@@ -91,7 +91,8 @@ class Conversation {
     this.deadline();
     try {
       const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
-      const socket = this.socket = new WebSocket(`${protocol}://${location.host}/live`);
+      const path = this.config.cloud && location.origin === 'https://lingala.symbiose.si' ? '/live/cloud' : '/live';
+      const socket = this.socket = new WebSocket(`${protocol}://${location.host}${path}`);
       socket.binaryType = 'arraybuffer';
       socket.onopen = () => socket.send(JSON.stringify(this.config));
       socket.onmessage = ({ data }) => this.receive(data);

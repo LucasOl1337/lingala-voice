@@ -2,11 +2,15 @@ const el = id => document.getElementById(id);
 const lang = el('lang'), voice = el('voice'), brain = el('brain'), cloud = el('cloud');
 const device = el('device');
 const privateHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+// O HTML antigo não tem como liberar ou revogar o acesso. Nele, manter só o modo local no site.
+const site = location.origin === 'https://lingala.symbiose.si' && !!el('access');
 const localTest = { lang: 'ln', voice: 'local', brain: 'rules', cloud: false };
 const native = 'gemini-live';
+const pairs = { local: 'rules', elevenlabs: 'gemini', [native]: native };
 const languages = { ln: 'Lingala', pt: 'Português', en: 'Inglês' };
 const names = { local: 'local', elevenlabs: 'ElevenLabs', gemini: 'Gemini', grok: 'Grok' };
 let options, brainChosen;
+let access, pendingAccess, logoutFailed;
 
 export function describe({ lang, voice, brain, cloud, stream }, auto) {
   if (auto) return 'Lingala · Entrevista local com regras · Voz sintética, sem microfone';
@@ -17,6 +21,10 @@ export function describe({ lang, voice, brain, cloud, stream }, auto) {
 }
 
 function allowed({ lang, voice, brain }) {
+  // O catálogo local não anuncia as IAs do site. Selecionar não requer acesso.
+  if (site && voice !== 'local') {
+    return (lang === 'pt' || lang === 'en') && (voice === native || voice === 'elevenlabs') && pairs[voice] === brain;
+  }
   if (!options?.languages.includes(lang) || !options.voices.includes(voice) || !options.brains.includes(brain)) return false;
   if ((voice !== 'local' || brain !== 'rules') && (!privateHost || lang === 'ln')) return false;
   if (voice === 'local' && !(options.localLanguages ?? options.languages).includes(lang)) return false;
@@ -27,16 +35,20 @@ function selected() {
   const config = { lang: lang.value, voice: voice.value, brain: brain.value,
     cloud: voice.value !== 'local' || brain.value !== 'rules' };
   // Servidores anteriores só aceitam os quatro campos originais.
-  if (privateHost && Array.isArray(options?.streams) && options.streams.includes(config.voice) &&
-      ((config.voice === native && config.brain === native) ||
-       (config.voice === 'elevenlabs' && config.brain === 'gemini'))) config.stream = true;
+  if ((site || (privateHost && Array.isArray(options?.streams) && options.streams.includes(config.voice))) &&
+      config.voice !== 'local' && pairs[config.voice] === config.brain) config.stream = true;
   return config;
 }
 
 export function selection(auto) {
   if (auto) return allowed(localTest) ? localTest : null;
   const config = selected();
+  if (site && config.cloud && !unlocked(config.voice)) return null;
   return allowed(config) && (!config.cloud || cloud.checked) ? config : null;
+}
+
+function unlocked(voice) {
+  return access?.authorized === true && access.streams.includes(voice);
 }
 
 function limit(select, available) {
@@ -48,10 +60,76 @@ function authorize() {
   el('start').disabled = !selection(false);
 }
 
+function showAccess() {
+  const { cloud: external, voice } = selected();
+  const ready = !site || unlocked(voice);
+  el('authorization').hidden = !external || !ready;
+  cloud.disabled = !ready;
+  if (site) {
+    el('access').hidden = !external && !access?.authorized && pendingAccess !== 'DELETE' && !logoutFailed;
+    el('unlock-form').hidden = !!access?.authorized || !!pendingAccess || logoutFailed;
+    el('logout').hidden = !access?.authorized && !logoutFailed;
+    if (access?.authorized) el('access-status').textContent = external && !ready
+      ? 'Esta IA não está disponível. Escolha outra voz.' : 'Acesso às IAs liberado.';
+    if (el('access').hidden) el('code').value = '';
+  }
+  authorize();
+}
+
+async function requestAccess(method) {
+  if (pendingAccess) return;
+  const status = el('access-status');
+  const init = { method, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(12000) };
+  if (method === 'POST') {
+    const code = el('code').value.trim();
+    el('code').value = '';
+    if (!/^[a-zA-Z0-9]+$/.test(code)) {
+      status.textContent = 'Use apenas letras e números no código privado.';
+      return;
+    }
+    init.headers = { 'Content-Type': 'application/json' };
+    init.body = JSON.stringify({ code });
+  }
+  pendingAccess = method;
+  logoutFailed = false;
+  access = null;
+  cloud.checked = false;
+  status.textContent = method === 'DELETE' ? 'Saindo…' : 'Verificando acesso…';
+  showAccess();
+  try {
+    const response = await fetch('/live/access', init);
+    if (method === 'POST' && response.status === 403) {
+      status.textContent = 'Código privado inválido. Tente de novo.';
+    } else if (method === 'POST' && response.status === 429) {
+      status.textContent = 'Muitas tentativas. Aguarde antes de tentar de novo.';
+    } else if (!response.ok) {
+      throw new Error();
+    } else if (method === 'DELETE') {
+      status.textContent = 'Acesso encerrado.';
+    } else {
+      const data = await response.json();
+      if (!Array.isArray(data.streams) || typeof data.authorized !== 'boolean') throw new Error();
+      access = data;
+      status.textContent = '';
+    }
+  } catch {
+    logoutFailed = method === 'DELETE';
+    status.textContent = logoutFailed ? 'Saída não confirmada. Tente sair de novo.'
+      : 'Não foi possível verificar o acesso. Tente de novo.';
+  } finally {
+    pendingAccess = null;
+    cloud.checked = false;
+    showAccess();
+  }
+}
+
 export function configure(event) {
   stopCheck();
   cloud.checked = false;
-  if (!options) return;
+  if (options || site) updateMenus(event);
+}
+
+function updateMenus(event) {
   const voices = [...voice.options].map(o => o.value);
   const brains = [...brain.options].map(o => o.value);
   const supports = (lang, brain) => voices.some(voice => allowed({ lang, voice, brain }));
@@ -59,7 +137,7 @@ export function configure(event) {
   const pair = (v, b) => allowed({ lang: lang.value, voice: v, brain: b });
   // A voz é um atalho, exceto se a pessoa acabou de escolher a conversa primeiro.
   if (event?.target === voice && !(brainChosen && pair(voice.value, brain.value))) {
-    const preferred = { local: 'rules', elevenlabs: 'gemini', [native]: native }[voice.value];
+    const preferred = pairs[voice.value];
     brain.value = pair(voice.value, preferred) ? preferred : 'rules';
   }
   brainChosen = event?.target === brain;
@@ -71,10 +149,10 @@ export function configure(event) {
   }
   voice.disabled = false;
   const locked = [];
-  if (!privateHost || (options.voices.length === 1 && options.brains.length === 1))
-    locked.push('Nuvem desativada aqui. Para comparar IAs, abra o atalho Lingala Voice no PC.');
+  if (!site && (!privateHost || (options.voices.length === 1 && options.brains.length === 1)))
+    locked.push('Nuvem desativada aqui.');
   else if (lang.value === 'ln') locked.push('Lingala usa só voz local e entrevista com regras.');
-  else if (!pair('local', 'rules')) locked.push('Sem voz local neste idioma.');
+  else if (options && !pair('local', 'rules')) locked.push('Sem voz local neste idioma.');
   el('availability').textContent = locked.join(' ');
   const config = selected();
   const purpose = config.brain === 'rules' ? 'Entrevista sobre vacinas.' : 'Conversa livre.';
@@ -93,29 +171,40 @@ export function configure(event) {
     privacy = external.join(' ');
   }
   el('privacy').textContent = privacy;
-  el('authorization').hidden = !config.cloud;
   el('auto').disabled = !selection(true);
-  authorize();
+  showAccess();
 }
 
 export async function loadOptions() {
   el('retry').hidden = true;
   el('status').textContent = 'Consultando os idiomas e as vozes disponíveis…';
+  if (site && lang.disabled) {
+    lang.value = 'pt';
+    brain.value = voice.value = native;
+    lang.disabled = brain.disabled = false;
+    configure();
+    requestAccess('GET');
+  }
   try {
     const response = await fetch('/live/options', { cache: 'no-store', signal: AbortSignal.timeout(12000) });
     if (!response.ok) throw new Error();
     options = await response.json();
     if (!allowed(localTest)) throw new Error();
-    const live = allowed({ lang: 'pt', voice: native, brain: native });
-    lang.value = live || allowed({ ...localTest, lang: 'pt' }) ? 'pt' : 'ln';
-    brain.value = live ? native : 'rules';
-    voice.value = live ? native : 'local';
-    lang.disabled = brain.disabled = false;
-    configure();
-    el('status').textContent = '';
+    if (site) {
+      // Adicionar o modo local sem desfazer a escolha, o diagnóstico ou o aceite em curso.
+      updateMenus();
+    } else {
+      const live = allowed({ lang: 'pt', voice: native, brain: native });
+      lang.value = live || allowed({ ...localTest, lang: 'pt' }) ? 'pt' : 'ln';
+      brain.value = live ? native : 'rules';
+      voice.value = live ? native : 'local';
+      lang.disabled = brain.disabled = false;
+      configure();
+    }
+    if (!el('setup').hidden) el('status').textContent = '';
   } catch {
     options = null;
-    el('status').textContent = 'Não foi possível consultar o servidor de voz.';
+    if (!el('setup').hidden) el('status').textContent = 'Não foi possível consultar o servidor de voz.';
     el('retry').hidden = false;
   }
 }
@@ -222,5 +311,14 @@ if (device) {
   listDevices();
 }
 for (const select of [lang, voice, brain]) select.onchange = configure;
+if (site) {
+  el('unlock-form').onsubmit = event => {
+    event.preventDefault();
+    requestAccess('POST');
+  };
+  el('logout').onclick = () => requestAccess('DELETE');
+  window.addEventListener('pagehide', () => { el('code').value = ''; });
+  window.addEventListener('pageshow', event => { if (event.persisted) requestAccess('GET'); });
+}
 cloud.onchange = authorize;
 el('retry').onclick = loadOptions;

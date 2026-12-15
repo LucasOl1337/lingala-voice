@@ -44,6 +44,16 @@
           </label>
         </div>
         <p id="availability"></p>
+        <div id="access" hidden>
+          <form id="unlock-form" autocomplete="off" hidden>
+            <label for="code">Código privado</label>
+            <input id="code" type="password" autocomplete="off" autocapitalize="none" spellcheck="false"
+                   aria-describedby="access-status" required>
+            <button id="unlock" type="submit">Liberar IA</button>
+          </form>
+          <span id="access-status" role="status"></span>
+          <button class="plain" id="logout" hidden>Sair</button>
+        </div>
         <div class="microphone">
           <label>Microfone
             <select id="device" aria-describedby="check-signal">
@@ -61,7 +71,7 @@
           <p id="privacy"></p>
           <label id="authorization" hidden>
             <input type="checkbox" id="cloud" autocomplete="off" aria-describedby="privacy">
-            Autorizo o envio a terceiros nesta conversa. A API pode gerar cobranças.
+            Autorizo o envio a terceiros nesta conversa. O uso pode gerar cobranças.
           </label>
         </div>
         <button class="primary" id="start" disabled>
