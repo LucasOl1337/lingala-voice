@@ -92,7 +92,7 @@ def _adult(words: str) -> bool | None:
 _TOPICS = {
     "pain": (r"pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
     "fear": (r"bobangi|kobanga|nabangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
-    "trust": (r"confiance|mefiance|natyelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
+    "trust": (r"confiance|mefiance|nate?yelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
     "cost": (r"mbongo|ntalo|talo|prix|cout|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
     "protection": (r"kobatela|ebatelaka|protection|protege", "Olobeli kobatela. Okanisi nini mpo na yango?"),
     "side effects": (r"effets? (?:secondaires?|indesirables?)", "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),

@@ -141,6 +141,13 @@ class TestDialogue(unittest.TestCase):
         result["answers"].clear()
         self.assertEqual(call.result()["answers"], answers)
 
+    def test_trust_in_sample_asr_spelling(self):
+        answer = "nateyelaka monganga motema ou centre de sante"
+        call = interview("oui", "ee", "pasi", "pasi", answer, "matondi")
+        self.assertEqual(call.result()["answers"]["information"], answer)
+        self.assertEqual(call.result()["themes"], ["pain", "trust", "health workers"])
+        self.assertIn("motema", interview("oui", "ee").respond(answer))
+
     def test_skip_first_question_also_skips_its_probe(self):
         call = interview("oui", "ee", "je passe")
         self.assertEqual(call.stage, "information")
