@@ -23,11 +23,11 @@ O teste automático sempre usa lingala e regras locais, mesmo com uma IA selecio
 
 | Configuração | Respostas certas | Primeiro áudio após a última sílaba (mediana) |
 | --- | ---: | ---: |
-| v1.2.0 (3.1 Flash Live, prompt curto) | 16 a 18 de 20 | 1,19 a 1,22 s |
-| v1.3.0 (4 Live, guia de lingala) | 18 a 19 de 20 | 1,02 a 1,07 s |
+| v1.2.0 (3.1 Flash Live, prompt curto) | 16 a 18 de 20 | 1,19 a 1,27 s |
+| v1.3.0 (4 Live, guia de lingala) | 19 a 20 de 20 | 1,05 a 1,07 s |
 | v1.3.0 com ElevenLabs v3 lendo a resposta | 18 de 20 | 4,5 s |
 
-A legenda do que a pessoa disse errou 43% das palavras na v1.2.0 e 7% na v1.3.0. É voz sintética, não falante nativo com ruído, e a medida começa no servidor, sem a rede do usuário. `GEMINI_LIVE_MODEL` troca o modelo do modo contínuo.
+A legenda do que a pessoa disse errou 43% das palavras na v1.2.0 e 7% na v1.3.0. É voz sintética, não falante nativo com ruído, e a medida começa no servidor, sem a rede do usuário. Em cerca de 1 a cada 100 perguntas o Gemini 4 Live ficou em silêncio; repetir a pergunta resolveu. `GEMINI_LIVE_MODEL` troca o modelo do modo contínuo.
 
 **No modo contínuo, o microfone envia áudio inclusive nas pausas e enquanto a resposta toca.** Isso pode incluir vozes próximas. Use fones para reduzir o eco. O indicador do microfone mostra o nível do som captado, não se o serviço entendeu a fala. Você pode interromper uma resposta falando, mas isso não desliga o microfone nem retira o consentimento da entrevista. Para parar o envio, use **Encerrar e limpar**.
 

@@ -71,7 +71,8 @@ LINGALA_GUIDE = (
     ' Numbers: 1 moko, 2 mibale, 3 misato, 4 minei, 5 mitano, 6 motoba, 7 nsambo, '
     '8 mwambe, 9 libwa, 10 zomi, 11 zomi na moko, 12 zomi na mibale, '
     '13 zomi na misato, 20 tuku mibale, 24 tuku mibale na minei, 30 tuku misato, '
-    '100 nkama. Arithmetic: bakisa = plus, longola = minus, mbala = times, '
+    '100 nkama. Use tuku (tens) or nkama (hundreds) only for results of 20 or '
+    'more: 2 + 2 is minei, never tuku minei or nkama minei. Arithmetic: bakisa = plus, longola = minus, mbala = times, '
     'kabola = divided by; "ezali boni?" = "how much / how many is it?".'
     ' Common words: mokolo = day, poso = week, sanza = month (also moon), mbula = year '
     '(also rain), ngonga = hour, lelo = today, lobi = tomorrow or yesterday, ntongo = '
@@ -86,9 +87,10 @@ LINGALA_GUIDE = (
     '"izomi" = zomi. Join split syllables back into Lingala words before answering.'
     ' Examples: user "Mbote, mitano bakisa mitano ezali boni?" -> "Mbote! Ezali zomi." '
     'User "Mbote, ozali malamu?" -> "Mbote! Nazali malamu, matondi." '
-    'Answer the numbers the user actually said, never the numbers of an example. '
+    '"zomi longola misato" is ten minus three (nsambo), not thirteen. Answer the numbers the user actually said, never the numbers of an example. '
     'Before answering, silently rebuild the whole Lingala question from the audio and '
     'check the arithmetic exactly (for example libwa longola misato = motoba). '
+    'Always answer every question out loud, even a very easy one. '
     'If the audio is really unclear, ask in Lingala: "Okoki kozongela?"'
 )
 
