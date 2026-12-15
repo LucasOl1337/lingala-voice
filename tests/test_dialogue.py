@@ -1,5 +1,6 @@
 """Exercise final ASR hypotheses through the public interview contract."""
 
+import os
 import unittest
 
 from lingala.dialogue import Interview
@@ -296,3 +297,23 @@ class TestDialogue(unittest.TestCase):
                 self.assertEqual(call.result()["status"], "completed")
                 self.assertEqual(call.result()["answers"]["perception"], text)
                 self.assert_closed_without_data(interview(text, text))
+
+    @unittest.skipUnless(os.environ.get("LINGALA_TEST_MODELS") == "1", "requires cached speech models")
+    def test_spoken_controls_with_offline_recognizer(self):
+        import torch
+
+        from lingala.speech import Speech
+
+        speech = Speech()
+        call = interview()
+        for text, stage in (("Nandimi kosangana.", "age"), ("Nasili kokokisa.", "perception"),
+                            ("Zongela motuna.", "perception"), ("Toleka motuna oyo.", "information"),
+                            ("Nalingi kokoba te.", "done")):
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(7)
+                pcm = speech.synthesize(text)
+            heard = speech.transcribe(bytes(6_400) + pcm + bytes(5_120))  # 200/160 ms of silence
+            call.respond(heard)
+            self.assertEqual(call.stage, stage, (text, heard))
+        self.assertEqual(call.result()["status"], "withdrawn")
+        self.assert_closed_without_data(call)
