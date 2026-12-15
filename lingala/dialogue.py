@@ -34,6 +34,7 @@ def _normalize(text: str) -> str:
 # 'yes' prefix nor the absence of a detected negative is sufficient.
 _YES = {"ee", "oui"}
 _CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
+_NO_PROBLEM = r"(?:likambo te|pas de probleme)"
 _NO = re.compile(r"\b(te|non|pas|jamais|naboyi|je refuse|je decline)\b")
 _UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
 _STOP = re.compile(
@@ -155,9 +156,11 @@ class Interview:
 
     def _gate(self, words: str) -> str:
         if self.stage == "consent":
-            if _NO.search(words):
+            # Reassurance isn't a refusal, but only an exact suffix may accompany a yes.
+            if _NO.search(re.sub(rf"\b{_NO_PROBLEM}\b", " ", words)):
                 self._consent = False
                 return self._finish("declined")
+            words = re.sub(rf" {_NO_PROBLEM}$", "", words)
             statement = re.sub(r"^(?:ee|oui) ", "", words)
             if words in _YES or statement in _CONSENT:
                 self._consent = True

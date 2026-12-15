@@ -47,16 +47,28 @@ class TestDialogue(unittest.TestCase):
 
     def test_refusals_override_agreement(self):
         for text in ("Te.", "Te, nandimi te", "Ee, nandimi te.", "Non merci", "Naboyi",
-                     "Oui, mais pas d’enregistrement", "Nandimi, mais je refuse de participer"):
+                     "Oui, mais pas d’enregistrement", "Nandimi, mais je refuse de participer",
+                     "Ee, likambo te. Nandimi te.", "Te, likambo te", "Oui, pas de problème. Stop!",
+                     "Oui, pas de problème, mais pas d'enregistrement"):
             with self.subTest(text=text):
                 call = interview(text)
                 self.assertIs(call.result()["consent"], False)
                 self.assertIsNone(call.result()["eligible"])
                 self.assert_closed_without_data(call)
 
+    def test_consent_with_reassurance_requires_explicit_agreement(self):
+        for text in ("Ee, likambo te.", "Nandimi, likambo te.", "Ɛɛ, nandimi, likambo te!",
+                     "Oui, pas de problème."):
+            with self.subTest(text=text):
+                call = interview(text)
+                self.assertEqual(call.stage, "age")
+                self.assertIs(call.result()["consent"], True)
+                self.assertIsNone(call.result()["eligible"])
+
     def test_ambiguous_consent_is_not_yes(self):
         for text in ("", "…", "Euh", "ok", "oui?", "oui...", "oui mais", "e", "nandi", "nandimite",
-                     "ye nandimi", "Nayebi te", "Je ne sais pas",
+                     "ye nandimi", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
+                     "Ee, likambo te?", "Oui, pas de problème...", "Oui, pas de problème si...",
                      "Ee, peut-être", "Nandimi soki...", "J’ai 18 ans", "Elle a dit oui"):
             with self.subTest(text=text):
                 call = interview(text)
