@@ -40,7 +40,7 @@ def _setup(lang):
             'automaticActivityDetection': {
                 'disabled': False,
                 'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
-                'endOfSpeechSensitivity': 'END_SENSITIVITY_LOW',
+                'endOfSpeechSensitivity': 'END_SENSITIVITY_HIGH',
                 'prefixPaddingMs': 160,
                 'silenceDurationMs': 260,
             },
