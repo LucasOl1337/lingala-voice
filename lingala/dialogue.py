@@ -34,15 +34,30 @@ def _normalize(text: str) -> str:
 # 'yes' prefix nor the absence of a detected negative is sufficient.
 _YES = {"ee", "oui"}
 _CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
-_NO = re.compile(r"\b(te|non|pas|jamais|naboyi|je refuse|je decline)\b")
+_NO_PROBLEM = r"(?:likambo te|pas de probleme)"
+_NO = re.compile(r"\b(te|non|pas|jamais)\b")
 _UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
-_STOP = re.compile(
-    r"\b(stop|arrete[rz]?|annule[rz]?|je me retire|je retire mon (?:accord|consentement)|"
-    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|efface[rz]?|arretons|"
-    r"ne (?:gardez|garde|conservez|enregistrez) pas|"
-    r"botika|tika|totika|natiki|tosuka|tosukisa|tokata|nalingi (?:kotika|kosuka)|"
-    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) (?:lisusu )?)?te|"
-    r"nandimi (?:lisusu )?te|(?:ko|bo)bomba .*te)\b"
+# Only exclude explicit non-interview objects. A stop elsewhere in the turn
+# still counts, even after a long answer. ASR can split or join words.
+_STOP_FR = re.compile(
+    r"\b(?:stop|arrete[rz]?|annule[rz]?|efface[rz]?|arretons|je me retire|"
+    r"je retire mon ?(?:accord|consentement)|je refuse|je decline|"
+    r"je (?:ne )?(?:consens (?:plus|pas)|suis (?:plus|pas) d accord)|"
+    r"je (?:n )?accepte (?:plus|pas)|"
+    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|"
+    r"ne (?:gardez|garde|conservez|enregistrez) (?:pas|plus))\b"
+)
+_STOP_LN = re.compile(
+    r"\b(?:botika|tika|totika|natiki|tosuka|tosukisa|tokata|na ?boyi|"
+    r"nalingi (?:kotika(?:li ?solo)?|kosuka)|"
+    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) "
+    r"(?:(?:lisolo(?: oyo)?|na yo) )?(?:lisusu )?)?te|"
+    r"na ?ndimi (?:kosangana )?(?:lisusu )?te|(?:ko|bo|to)?bomba .*\bte)\b"
+)
+_TOPICAL = re.compile(
+    r"\b(?:(?:nalingi|na ?ndimi) te (?:mangwele|vaccins?)|natiki kobanga|"
+    r"kobomba (?:makambo|bansango) ya mangwele te|je veux plus (?:d informations?|de details)|"
+    r"a arreter (?:la maladie|les maladies|le virus))\b"
 )
 _SKIP = {
     "leka", "toleka", "toleka motuna oyo", "motuna mosusu", "nalingi koyanola te",
@@ -64,11 +79,21 @@ _AGE = re.compile(
 )
 # ASR may drop the nasal onset in ntuku (tens). Require the full age frame.
 _TENS = re.compile(r"(?:(?:ee|oui) )?naza(?:li)? na mbula n?tuku (?:mibale|misato|minei|mitano)")
+# A correction can come even in the last open answer. Require first-person
+# evidence, not just a mention of a child's age. Don't split zomi na mwambe (18).
+_MINOR_FR = (
+    r"[1-9]|1[0-7]|un|deux|trois|quatre|cinq|six|sept|huit|neuf|"
+    r"dix(?: sept)?|onze|douze|treize|quatorze|quinze|seize"
+)
+_ONE_TO_SEVEN = r"moko|mibale|misato|minei|mitano|motoba|n?sambo"
+_MINOR_LN = rf"[1-9]|1[0-7]|{_ONE_TO_SEVEN}|mwambe|libwa|zomi(?: na (?:{_ONE_TO_SEVEN})|(?! na ))"
+_TURNED = r"(?:nakokisi|nasili kokokisa)"
 _UNDERAGE = re.compile(
-    r"\b(?:je suis mineure?|je (?:ne suis|suis) pas majeure?|nazali mwana|"
-    r"j ai moins de (?:18|dix huit) ans|j ai (?:[1-9]|1[0-7]|seize|dix sept) ans|"
-    r"nakokisi (?:mbula )?(?:18|zomi na mwambe) te|"
-    r"(?:nazali|naza) na mbula (?:[1-9]|1[0-7]|zomi na (?:motoba|n?sambo)))\b"
+    r"\b(?:je suis mineure?|je (?:ne )?suis pas (?:encore )?majeure?|naza(?:li)? mwana|"
+    rf"(?:j|je n) ai (?:que |seulement )?(?:{_MINOR_FR}) ans?|"
+    r"(?:j|je n) ai (?:moins de|pas(?: encore)?) (?:18|dix huit) ans|"
+    rf"{_TURNED} (?:naino )?(?:(?:mbula )?(?:18|zomi na mwambe) )?te|"
+    rf"(?:naza(?:li)? na|{_TURNED}) mbula (?:{_MINOR_LN}|(?:18|zomi na mwambe) te))\b"
 )
 _ADULT = {
     "nakokisi", "nakokisi mbula zomi na mwambe", "nakokisi mbula 18",
@@ -92,7 +117,7 @@ def _adult(words: str) -> bool | None:
 _TOPICS = {
     "pain": (r"pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
     "fear": (r"bobangi|kobanga|nabangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
-    "trust": (r"confiance|mefiance|natyelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
+    "trust": (r"confiance|mefiance|nate?yelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
     "cost": (r"mbongo|ntalo|talo|prix|cout|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
     "protection": (r"kobatela|ebatelaka|protection|protege", "Olobeli kobatela. Okanisi nini mpo na yango?"),
     "side effects": (r"effets? (?:secondaires?|indesirables?)", "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
@@ -155,9 +180,11 @@ class Interview:
 
     def _gate(self, words: str) -> str:
         if self.stage == "consent":
-            if _NO.search(words):
+            # Reassurance isn't a refusal, but only an exact suffix may accompany a yes.
+            if _NO.search(re.sub(rf"\b{_NO_PROBLEM}\b", " ", words)):
                 self._consent = False
                 return self._finish("declined")
+            words = re.sub(rf" {_NO_PROBLEM}$", "", words)
             statement = re.sub(r"^(?:ee|oui) ", "", words)
             if words in _YES or statement in _CONSENT:
                 self._consent = True
@@ -176,7 +203,8 @@ class Interview:
         if self.done:
             return ""
         words = _normalize(text)
-        if _STOP.search(words) or words in {"naboyi", "je refuse"}:
+        check = words if self.stage in ("consent", "age") else _TOPICAL.sub(" ", words)
+        if _STOP_LN.search(check) or _STOP_FR.search(check):
             self._consent = False
             return self._finish("declined" if self.stage == "consent" else "withdrawn")
         if _UNDERAGE.search(words):

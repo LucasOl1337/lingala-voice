@@ -47,16 +47,28 @@ class TestDialogue(unittest.TestCase):
 
     def test_refusals_override_agreement(self):
         for text in ("Te.", "Te, nandimi te", "Ee, nandimi te.", "Non merci", "Naboyi",
-                     "Oui, mais pas d’enregistrement", "Nandimi, mais je refuse de participer"):
+                     "Oui, mais pas d’enregistrement", "Nandimi, mais je refuse de participer",
+                     "Ee, likambo te. Nandimi te.", "Te, likambo te", "Oui, pas de problème. Stop!",
+                     "Oui, pas de problème, mais pas d'enregistrement"):
             with self.subTest(text=text):
                 call = interview(text)
                 self.assertIs(call.result()["consent"], False)
                 self.assertIsNone(call.result()["eligible"])
                 self.assert_closed_without_data(call)
 
+    def test_consent_with_reassurance_requires_explicit_agreement(self):
+        for text in ("Ee, likambo te.", "Nandimi, likambo te.", "Ɛɛ, nandimi, likambo te!",
+                     "Oui, pas de problème."):
+            with self.subTest(text=text):
+                call = interview(text)
+                self.assertEqual(call.stage, "age")
+                self.assertIs(call.result()["consent"], True)
+                self.assertIsNone(call.result()["eligible"])
+
     def test_ambiguous_consent_is_not_yes(self):
         for text in ("", "…", "Euh", "ok", "oui?", "oui...", "oui mais", "e", "nandi", "nandimite",
-                     "ye nandimi", "Nayebi te", "Je ne sais pas",
+                     "ye nandimi", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
+                     "Ee, likambo te?", "Oui, pas de problème...", "Oui, pas de problème si...",
                      "Ee, peut-être", "Nandimi soki...", "J’ai 18 ans", "Elle a dit oui"):
             with self.subTest(text=text):
                 call = interview(text)
@@ -95,6 +107,29 @@ class TestDialogue(unittest.TestCase):
                 self.assertIs(call.result()["eligible"], False)
         for turns in ([], ["oui", "oui", "Nabangaka pasi."]):
             self.assert_closed_without_data(interview(*turns, "En fait, j'ai 16 ans."))
+
+    def test_spoken_minor_reports_override_earlier_age(self):
+        corrections = (
+            "Nakokisi naino mbula zomi na mwambe te", "Nasili kokokisa mbula zomi na mwambe te",
+            "Naza mwana", "Naza na mbula zomi", "Nazali na mbula zomi na mitano",
+            "Nazali na mbula zomi na minei", "Nazali na mbula 18 te",
+            "En fait, je n'ai pas dix-huit ans", "J'ai pas encore 18 ans", "J'ai que 17 ans",
+            "J'ai quatorze ans", "En fait, j'ai quinze ans", "Je n'ai que onze ans",
+            "J'ai 35 ans, pardon, j'ai dix-sept ans",
+        )
+        for text in corrections:
+            for turns in ([], ["oui", "pasi"], ["oui", "pasi", "nadimi", "monganga"]):
+                with self.subTest(text=text, turns=turns):
+                    call = interview("Nandimi", *turns, text)
+                    self.assertEqual(call.result()["status"], "ineligible")
+                    self.assertIs(call.result()["eligible"], False)
+                    self.assert_closed_without_data(call)
+
+    def test_other_peoples_ages_do_not_end_the_interview(self):
+        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text)
+                self.assertEqual(call.stage, "probe")
 
     def test_cannot_assume_age_from_a_number_or_a_skip(self):
         for text in ("Mon frère a 22 ans", "18 demain", "17 ou 18", "18?", "-18", "2020",
@@ -141,6 +176,13 @@ class TestDialogue(unittest.TestCase):
         result["answers"].clear()
         self.assertEqual(call.result()["answers"], answers)
 
+    def test_trust_in_sample_asr_spelling(self):
+        answer = "nateyelaka monganga motema ou centre de sante"
+        call = interview("oui", "ee", "pasi", "pasi", answer, "matondi")
+        self.assertEqual(call.result()["answers"]["information"], answer)
+        self.assertEqual(call.result()["themes"], ["pain", "trust", "health workers"])
+        self.assertIn("motema", interview("oui", "ee").respond(answer))
+
     def test_skip_first_question_also_skips_its_probe(self):
         call = interview("oui", "ee", "je passe")
         self.assertEqual(call.stage, "information")
@@ -158,10 +200,27 @@ class TestDialogue(unittest.TestCase):
 
     def test_withdrawal_before_and_after_answering(self):
         for stop in ("Tika!", "Nalingi kokoba te", "Stop merci", "Je veux arrêter.",
-                     "Nalingi lisusu te", "Effacez tout", "Je retire mon accord, merci."):
+                     "Nalingi lisusu te", "Effacez tout", "Je retire mon accord, merci.",
+                     "Nalingi kokoba lisolo oyo te", "Nalingi kosolola na yo te", "Naboyi kokoba",
+                     "Naboyi lisolo oyo", "Tobomba yango te", "Bomba mongongo na ngai te",
+                     "Je refuse de continuer", "Je ne consens plus", "Je ne suis plus d'accord",
+                     "Je n'accepte plus", "Je ne veux plus d'enregistrement", "Te, tosukisa",
+                     "Nalingi kotika lisolo", "nalingi kotikali solo", "nalingi kotikalisolo",
+                     "na boyi", "na ndimi te", "je retire monaccord", "Pasi. Naboyi", "Pasi. Je refuse",
+                     "Nalingi te mangwele. Tika!", "Je veux plus d'informations mais je me retire"):
             for turns in ([], ["oui", "pasi"], ["oui", "pasi", "pasi", "monganga"]):
                 with self.subTest(stop=stop, turns=turns):
                     call = interview("Nandimi", *turns, stop)
                     self.assertEqual(call.result()["status"], "withdrawn")
                     self.assertIs(call.result()["consent"], False)
                     self.assert_closed_without_data(call)
+
+    def test_vaccine_answers_are_not_withdrawals(self):
+        for text in ("Nalingi te mangwele", "Nandimi te mangwele", "Natiki kobanga",
+                     "Le vaccin aide à arrêter la maladie", "Je veux plus d'informations",
+                     "Minganga basengeli kobomba makambo ya mangwele te"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text, "pasi", "monganga", "matondi")
+                self.assertEqual(call.result()["status"], "completed")
+                self.assertEqual(call.result()["answers"]["perception"], text)
+                self.assert_closed_without_data(interview(text, text))
