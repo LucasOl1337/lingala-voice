@@ -7,9 +7,15 @@ const METER = RATE * 80 / 1000;
 // entre 80 e 500 Hz depois de um vale (não confundir DC e ronco de 50/60 Hz
 // com uma vogal). O /s/ inicial tem muita energia nas frequências altas.
 function speechLike(frame, power) {
-  let difference = 0;
-  for (let i = 1; i < frame.length; i++) difference += (frame[i] - frame[i - 1]) ** 2;
-  if (difference > 2.65 * power) return true;
+  let difference = 0, lag2 = 0;
+  for (let i = 2; i < frame.length; i++) {
+    difference += (frame[i] - frame[i - 1]) ** 2;
+    lag2 += frame[i] * frame[i - 2];
+  }
+  // Pouca variação: só graves sem harmônicos. Nos agudos, exigir também
+  // anticorrelação a duas amostras para não amplificar chiado contínuo.
+  if (difference < .0035 * power) return false;
+  if (difference > 2.65 * power) return lag2 < -.05 * power;
   let valley = false;
   for (let lag = RATE / 500; lag <= RATE / 80; lag += 2) {
     let dot = 0, energy = 0;
