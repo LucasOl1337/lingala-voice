@@ -16,7 +16,10 @@ MS = SAMPLES * 1000 // RATE
 SILENCE = bytes(BLOCK)
 ONSET = 2
 ENDPOINT = 22  # 704 ms to allow short pauses
-MAX_SECONDS = 45
+# 2,000 windows (about 2 MiB). Leaves room for the 30 s initial silence
+# timeout and endpointing within the runtime's 120 s wait for a turn.
+MAX_SECONDS = 64
+MAX_BLOCKS = MAX_SECONDS * 1000 // MS
 
 
 def duration(pcm: bytes) -> int:
@@ -134,7 +137,9 @@ class Duplex:
 
         if self.utterance:
             self.utterance.extend(incoming)
-            if len(self.utterance) > RATE * 2 * MAX_SECONDS:
+            # Charge pauses inside the answer, not pre-roll or final silence.
+            self.span += 1
+            if self.span - self.quiet > MAX_BLOCKS or self.span > MAX_BLOCKS + ENDPOINT:
                 self.finish("utterance too long")
             elif self.quiet >= ENDPOINT and not more_input:
                 # Retain a short tail for word endings, not the endpoint delay.
@@ -147,6 +152,7 @@ class Duplex:
         else:
             self.pre_roll.append(incoming)
             if self.active == ONSET:
+                self.span = ONSET
                 self.start_ms = self.now - ONSET * MS
                 if self.early:
                     # Never accept a second answer before the question exists.

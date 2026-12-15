@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from time import monotonic
 
+import numpy as np
 from pipecat.frames.frames import (
     DataFrame,
     InputAudioRawFrame,
@@ -18,6 +19,29 @@ from pipecat.processors.frame_processor import FrameProcessor
 from pipecat.workers.runner import WorkerRunner
 
 RATE = 16000
+ASR_SECONDS = 20  # bound the quadratic attention cost of a single forward pass
+
+def segments(pcm: bytes):
+    """Split only long answers. Prefer a pause over a cut through a word."""
+    limit = ASR_SECONDS * RATE * 2
+    while len(pcm) > limit:
+        # Cut near the quietest 100 ms in the last quarter. This leaves
+        # at least 15 s per full chunk. Never discard or repeat samples.
+        window = RATE // 10
+        begin = limit * 3 // 4
+        samples = np.frombuffer(pcm[begin:limit], '<i2').reshape(-1, window)
+        energy = np.mean(samples.astype(float) ** 2, axis=1)
+        cut = begin + (2 * int(energy.argmin()) + 1) * window
+        yield pcm[:cut]
+        pcm = pcm[cut:]
+    yield pcm
+
+def recognize(speech, pcm):
+    parts = [speech.transcribe(chunk) for chunk in segments(pcm)]
+    # Never interpret a partial gate or answer as a complete statement.
+    if any(not any(c.isalnum() for c in part) for part in parts):
+        return ""
+    return " ".join(parts)
 
 
 class OpenInterview(DataFrame):
@@ -52,7 +76,7 @@ class Recognize(FrameProcessor):
         await super().process_frame(frame, direction)
         if isinstance(frame, InputAudioRawFrame):
             start = monotonic()
-            text = await asyncio.to_thread(self.speech.transcribe, frame.audio)
+            text = await asyncio.to_thread(recognize, self.speech, frame.audio)
             frame = TranscriptionFrame(text, "participant", "", finalized=True)
             frame.metadata["asr"] = elapsed_ms(start)
         await self.push_frame(frame, direction)

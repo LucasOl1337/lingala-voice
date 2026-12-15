@@ -10,8 +10,8 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
-from lingala.audio import BLOCK, ENDPOINT, MS, SILENCE, Duplex, mix
-from lingala.pipeline import Reply
+from lingala.audio import BLOCK, ENDPOINT, MAX_BLOCKS, MAX_SECONDS, MS, SILENCE, Duplex, mix
+from lingala.pipeline import ASR_SECONDS, RATE, Reply, segments
 from lingala.runtime import call, check_output, overlap_start, read_pcm
 
 VOICE = b'\x21\x05' * (BLOCK // 2)
@@ -72,6 +72,33 @@ class DuplexTests(unittest.TestCase):
         loud = b'\xff\x7f\x00\x80'
         self.assertEqual(mix(loud, loud), loud)
 
+    def test_limit_excludes_pre_roll_and_final_silence(self):
+        for count in (1391, MAX_BLOCKS - 1, MAX_BLOCKS, MAX_BLOCKS + 1):
+            with self.subTest(blocks=count):
+                turns = []
+                prompt = Reply('question', 'probe', False, True, BOT)
+                device = Duplex(prompt, turns.append, vad=lambda b: b == VOICE)
+                for _ in range(10):
+                    device.tick(SILENCE)
+                for _ in range(count):
+                    device.tick(VOICE)
+                for _ in range(ENDPOINT):
+                    device.tick(SILENCE)
+                if count > MAX_BLOCKS:
+                    self.assertEqual(device.stopped, 'utterance too long')
+                    self.assertEqual(turns, [None])
+                else:
+                    self.assertIsNone(device.stopped)
+                    self.assertEqual(len(turns), 1)
+                    self.assertIn(VOICE * count, turns[0].pcm)
+
+    def test_long_answer_split_near_pause_without_loss_or_duplication(self):
+        pcm = VOICE * 500 + SILENCE * 10 + VOICE * 960
+        chunks = list(segments(pcm))
+        self.assertEqual(b''.join(chunks), pcm)
+        self.assertTrue(chunks[0].endswith(SILENCE))
+        self.assertTrue(all(0 < len(c) <= ASR_SECONDS * RATE * 2 for c in chunks))
+
 
 class SpeechDouble:
     def __init__(self, hypotheses):
@@ -92,9 +119,10 @@ class CallTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(folder.cleanup)
         self.out = Path(folder.name) / 'results'
 
-    async def run_files(self, answers, mode='wav'):
+    async def run_files(self, answers, mode='wav', files=None):
         speech = SpeechDouble(answers)
-        files = [VOICE * 8] * len(answers)
+        if files is None:
+            files = [VOICE * 8] * len(answers)
         log = io.StringIO()
         sleep = asyncio.sleep
 
@@ -116,6 +144,28 @@ class CallTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved, self.out.exists())
         if saved:
             return json.loads((self.out / 'call.json').read_text())
+
+    async def test_long_answer_is_one_turn_and_can_end_in_withdrawal(self):
+        short = VOICE * 8
+        files = [short, short, VOICE * 1470, short, short, short]
+        first = ['Nandimi', 'Oui', 'Pasi', 'mpe']
+        self.assertIsNone(await self.run_files(first + ['Tika!'], files=files))
+        record = await self.run_files(first + ['kobanga', 'Baninga', 'Maman', 'Suka'], files=files)
+        self.assertEqual(record['answers']['perception'], 'Pasi mpe kobanga')
+        self.assertEqual(len(record['latency_ms']), 4)
+        self.assertEqual(record['transcript'][2]['stage'], 'probe')
+
+    def test_wav_duration_limit_includes_last_sample(self):
+        path = self.out.with_suffix('.wav')
+        for extra in (0, 1):
+            with wave.open(str(path), 'wb') as f:
+                f.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
+                f.writeframes(VOICE * MAX_BLOCKS + bytes(extra * 2))
+            if extra:
+                with self.assertRaises(ValueError):
+                    read_pcm(path)
+            else:
+                self.assertEqual(len(read_pcm(path)), MAX_SECONDS * 2 * RATE)
 
     async def test_no_trace_on_refusal_ineligibility_withdrawal_or_exhaustion(self):
         for answers in (['Naboyi'], ['Nandimi', 'Te'], ['Nandimi', 'Oui', 'Pasi', 'Tika!'],
