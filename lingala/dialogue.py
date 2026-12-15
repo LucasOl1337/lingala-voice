@@ -35,15 +35,29 @@ def _normalize(text: str) -> str:
 _YES = {"ee", "oui"}
 _CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
 _NO_PROBLEM = r"(?:likambo te|pas de probleme)"
-_NO = re.compile(r"\b(te|non|pas|jamais|naboyi|je refuse|je decline)\b")
+_NO = re.compile(r"\b(te|non|pas|jamais)\b")
 _UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
-_STOP = re.compile(
-    r"\b(stop|arrete[rz]?|annule[rz]?|je me retire|je retire mon (?:accord|consentement)|"
-    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|efface[rz]?|arretons|"
-    r"ne (?:gardez|garde|conservez|enregistrez) pas|"
-    r"botika|tika|totika|natiki|tosuka|tosukisa|tokata|nalingi (?:kotika|kosuka)|"
-    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) (?:lisusu )?)?te|"
-    r"nandimi (?:lisusu )?te|(?:ko|bo)bomba .*te)\b"
+# Only exclude explicit non-interview objects. A stop elsewhere in the turn
+# still counts, even after a long answer. ASR can split or join words.
+_STOP_FR = re.compile(
+    r"\b(?:stop|arrete[rz]?|annule[rz]?|efface[rz]?|arretons|je me retire|"
+    r"je retire mon ?(?:accord|consentement)|je refuse|je decline|"
+    r"je (?:ne )?(?:consens (?:plus|pas)|suis (?:plus|pas) d accord)|"
+    r"je (?:n )?accepte (?:plus|pas)|"
+    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|"
+    r"ne (?:gardez|garde|conservez|enregistrez) (?:pas|plus))\b"
+)
+_STOP_LN = re.compile(
+    r"\b(?:botika|tika|totika|natiki|tosuka|tosukisa|tokata|na ?boyi|"
+    r"nalingi (?:kotika(?:li ?solo)?|kosuka)|"
+    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) "
+    r"(?:(?:lisolo(?: oyo)?|na yo) )?(?:lisusu )?)?te|"
+    r"na ?ndimi (?:kosangana )?(?:lisusu )?te|(?:ko|bo|to)?bomba .*\bte)\b"
+)
+_TOPICAL = re.compile(
+    r"\b(?:(?:nalingi|na ?ndimi) te (?:mangwele|vaccins?)|natiki kobanga|"
+    r"kobomba (?:makambo|bansango) ya mangwele te|je veux plus (?:d informations?|de details)|"
+    r"a arreter (?:la maladie|les maladies|le virus))\b"
 )
 _SKIP = {
     "leka", "toleka", "toleka motuna oyo", "motuna mosusu", "nalingi koyanola te",
@@ -189,7 +203,8 @@ class Interview:
         if self.done:
             return ""
         words = _normalize(text)
-        if _STOP.search(words) or words in {"naboyi", "je refuse"}:
+        check = words if self.stage in ("consent", "age") else _TOPICAL.sub(" ", words)
+        if _STOP_LN.search(check) or _STOP_FR.search(check):
             self._consent = False
             return self._finish("declined" if self.stage == "consent" else "withdrawn")
         if _UNDERAGE.search(words):

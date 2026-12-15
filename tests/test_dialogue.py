@@ -200,10 +200,27 @@ class TestDialogue(unittest.TestCase):
 
     def test_withdrawal_before_and_after_answering(self):
         for stop in ("Tika!", "Nalingi kokoba te", "Stop merci", "Je veux arrêter.",
-                     "Nalingi lisusu te", "Effacez tout", "Je retire mon accord, merci."):
+                     "Nalingi lisusu te", "Effacez tout", "Je retire mon accord, merci.",
+                     "Nalingi kokoba lisolo oyo te", "Nalingi kosolola na yo te", "Naboyi kokoba",
+                     "Naboyi lisolo oyo", "Tobomba yango te", "Bomba mongongo na ngai te",
+                     "Je refuse de continuer", "Je ne consens plus", "Je ne suis plus d'accord",
+                     "Je n'accepte plus", "Je ne veux plus d'enregistrement", "Te, tosukisa",
+                     "Nalingi kotika lisolo", "nalingi kotikali solo", "nalingi kotikalisolo",
+                     "na boyi", "na ndimi te", "je retire monaccord", "Pasi. Naboyi", "Pasi. Je refuse",
+                     "Nalingi te mangwele. Tika!", "Je veux plus d'informations mais je me retire"):
             for turns in ([], ["oui", "pasi"], ["oui", "pasi", "pasi", "monganga"]):
                 with self.subTest(stop=stop, turns=turns):
                     call = interview("Nandimi", *turns, stop)
                     self.assertEqual(call.result()["status"], "withdrawn")
                     self.assertIs(call.result()["consent"], False)
                     self.assert_closed_without_data(call)
+
+    def test_vaccine_answers_are_not_withdrawals(self):
+        for text in ("Nalingi te mangwele", "Nandimi te mangwele", "Natiki kobanga",
+                     "Le vaccin aide à arrêter la maladie", "Je veux plus d'informations",
+                     "Minganga basengeli kobomba makambo ya mangwele te"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text, "pasi", "monganga", "matondi")
+                self.assertEqual(call.result()["status"], "completed")
+                self.assertEqual(call.result()["answers"]["perception"], text)
+                self.assert_closed_without_data(interview(text, text))
