@@ -65,11 +65,21 @@ _AGE = re.compile(
 )
 # ASR may drop the nasal onset in ntuku (tens). Require the full age frame.
 _TENS = re.compile(r"(?:(?:ee|oui) )?naza(?:li)? na mbula n?tuku (?:mibale|misato|minei|mitano)")
+# A correction can come even in the last open answer. Require first-person
+# evidence, not just a mention of a child's age. Don't split zomi na mwambe (18).
+_MINOR_FR = (
+    r"[1-9]|1[0-7]|un|deux|trois|quatre|cinq|six|sept|huit|neuf|"
+    r"dix(?: sept)?|onze|douze|treize|quatorze|quinze|seize"
+)
+_ONE_TO_SEVEN = r"moko|mibale|misato|minei|mitano|motoba|n?sambo"
+_MINOR_LN = rf"[1-9]|1[0-7]|{_ONE_TO_SEVEN}|mwambe|libwa|zomi(?: na (?:{_ONE_TO_SEVEN})|(?! na ))"
+_TURNED = r"(?:nakokisi|nasili kokokisa)"
 _UNDERAGE = re.compile(
-    r"\b(?:je suis mineure?|je (?:ne suis|suis) pas majeure?|nazali mwana|"
-    r"j ai moins de (?:18|dix huit) ans|j ai (?:[1-9]|1[0-7]|seize|dix sept) ans|"
-    r"nakokisi (?:mbula )?(?:18|zomi na mwambe) te|"
-    r"(?:nazali|naza) na mbula (?:[1-9]|1[0-7]|zomi na (?:motoba|n?sambo)))\b"
+    r"\b(?:je suis mineure?|je (?:ne )?suis pas (?:encore )?majeure?|naza(?:li)? mwana|"
+    rf"(?:j|je n) ai (?:que |seulement )?(?:{_MINOR_FR}) ans?|"
+    r"(?:j|je n) ai (?:moins de|pas(?: encore)?) (?:18|dix huit) ans|"
+    rf"{_TURNED} (?:naino )?(?:(?:mbula )?(?:18|zomi na mwambe) )?te|"
+    rf"(?:naza(?:li)? na|{_TURNED}) mbula (?:{_MINOR_LN}|(?:18|zomi na mwambe) te))\b"
 )
 _ADULT = {
     "nakokisi", "nakokisi mbula zomi na mwambe", "nakokisi mbula 18",

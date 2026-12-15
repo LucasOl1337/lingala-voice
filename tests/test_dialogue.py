@@ -108,6 +108,29 @@ class TestDialogue(unittest.TestCase):
         for turns in ([], ["oui", "oui", "Nabangaka pasi."]):
             self.assert_closed_without_data(interview(*turns, "En fait, j'ai 16 ans."))
 
+    def test_spoken_minor_reports_override_earlier_age(self):
+        corrections = (
+            "Nakokisi naino mbula zomi na mwambe te", "Nasili kokokisa mbula zomi na mwambe te",
+            "Naza mwana", "Naza na mbula zomi", "Nazali na mbula zomi na mitano",
+            "Nazali na mbula zomi na minei", "Nazali na mbula 18 te",
+            "En fait, je n'ai pas dix-huit ans", "J'ai pas encore 18 ans", "J'ai que 17 ans",
+            "J'ai quatorze ans", "En fait, j'ai quinze ans", "Je n'ai que onze ans",
+            "J'ai 35 ans, pardon, j'ai dix-sept ans",
+        )
+        for text in corrections:
+            for turns in ([], ["oui", "pasi"], ["oui", "pasi", "nadimi", "monganga"]):
+                with self.subTest(text=text, turns=turns):
+                    call = interview("Nandimi", *turns, text)
+                    self.assertEqual(call.result()["status"], "ineligible")
+                    self.assertIs(call.result()["eligible"], False)
+                    self.assert_closed_without_data(call)
+
+    def test_other_peoples_ages_do_not_end_the_interview(self):
+        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text)
+                self.assertEqual(call.stage, "probe")
+
     def test_cannot_assume_age_from_a_number_or_a_skip(self):
         for text in ("Mon frère a 22 ans", "18 demain", "17 ou 18", "18?", "-18", "2020",
                      "Je vais avoir 18 ans", "mwa 18", "Je préfère ne pas le dire", "Nandimi",
