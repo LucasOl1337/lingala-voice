@@ -1,0 +1,137 @@
+"""Local audio transports and session lifetime. Only save completed calls."""
+
+import asyncio
+import json
+import wave
+from contextlib import asynccontextmanager
+from pathlib import Path
+from time import monotonic
+
+from .audio import BLOCK, ENDPOINT, MAX_SECONDS, MS, SAMPLES, SILENCE, Duplex
+from .dialogue import Interview
+from .pipeline import RATE, approved, voice_pipeline
+
+
+def read_pcm(path: Path) -> bytes:
+    with wave.open(str(path), 'rb') as f:
+        if (f.getnchannels(), f.getsampwidth(), f.getframerate()) != (1, 2, RATE):
+            raise ValueError(f"Expected mono 16-bit PCM at {RATE} Hz: {path}")
+        if not 0 < f.getnframes() <= MAX_SECONDS * RATE:
+            raise ValueError(f"Expected nonempty WAV up to {MAX_SECONDS}s: {path}")
+        data = f.readframes(f.getnframes())
+        if len(data) != 2 * f.getnframes():
+            raise ValueError(f"Truncated WAV: {path}")
+        return data
+
+
+async def play_files(device, files, demo):
+    """Clock the virtual duplex device in real time, including inference gaps."""
+    start = monotonic()
+    n = number = 0
+    while not device.stopped:
+        incoming = SILENCE
+        more = False
+        if not device.prompt.done and not device.pending:
+            if device.number != number:
+                number = device.number
+                if number > len(files):
+                    device.finish("out of input")
+                    return
+                data = files[number - 1]
+                prompt_blocks = (len(device.prompt.pcm) + BLOCK - 1) // BLOCK
+                # The demo participant talks early. No signal to stop the agent.
+                begin = int(prompt_blocks * 0.58) if demo and number == 4 else prompt_blocks + 10
+                offset = -begin
+            i = offset * BLOCK
+            if 0 <= i < len(data):
+                incoming = data[i:i + BLOCK].ljust(BLOCK, b'\0')
+                more = i + BLOCK < len(data)
+            elif i > len(data) + ENDPOINT * BLOCK and not device.utterance:
+                device.finish("no speech detected")
+                return
+            offset += 1
+        device.tick(incoming, more_input=more)
+        n += 1
+        await asyncio.sleep(max(0, start + n * MS / 1000 - monotonic()))
+
+
+@asynccontextmanager
+async def transport(device, files, demo):
+    if files is not None:
+        async with asyncio.TaskGroup() as group:
+            group.create_task(play_files(device, files, demo))
+            yield
+    else:
+        import sounddevice as sd
+
+        def callback(indata, outdata, frames, timing, status):
+            try:
+                if status:
+                    device.stream_warnings += 1
+                outdata[:] = device.tick(bytes(indata))
+            except Exception as exc:
+                device.finish("audio callback failed")
+                raise sd.CallbackAbort from exc
+
+        with sd.RawStream(samplerate=RATE, channels=1, dtype='int16', blocksize=SAMPLES,
+                          latency='low', callback=callback):
+            yield
+
+
+def check_output(out: Path):
+    if any((out / name).exists() for name in ("call.json", "call.wav")):
+        raise FileExistsError("Choose a new --out directory, call files already exist")
+
+
+def save(out, device, result, mode):
+    out.mkdir(parents=True, exist_ok=True, mode=0o700)
+    record = dict(result, mode=mode, duration_ms=device.now,
+                  stream_warnings=device.stream_warnings,
+                  transcript=device.transcript, latency_ms=device.latencies,
+                  interruptions=device.interruptions)
+    with (out / 'call.wav').open('xb') as raw, wave.open(raw, 'wb') as f:
+        f.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
+        f.writeframes(device.audio)
+    with (out / 'call.json').open('x', encoding='utf-8') as f:
+        json.dump(record, f, ensure_ascii=False, indent=2)
+        f.write('\n')
+    print(f"Saved {out}/call.wav and {out}/call.json ({device.now / 1000:.2f}s)")
+
+
+async def call(speech, mode: str, files: list[bytes] | None, out: Path) -> bool:
+    interview = Interview()
+    demo = mode == 'demo'
+    loop = asyncio.get_running_loop()
+    turns = asyncio.Queue()
+
+    def send(turn):
+        loop.call_soon_threadsafe(turns.put_nowait, turn)
+
+    async with voice_pipeline(speech, interview) as ask:
+        greeting = await ask()
+        device = Duplex(greeting, send, demo=demo)
+        print('Starting local duplex audio at 16 kHz.', flush=True)
+        if demo:
+            print('Agent:', greeting.text, flush=True)
+        async with transport(device, files, demo):
+            while True:
+                async with asyncio.timeout(120):
+                    turn = await turns.get()
+                if turn is None:
+                    break
+                if demo and device.transcript[-1]['interrupted']:
+                    event = device.interruptions[-1]
+                    print(f"Barge-in at {event['cut_ms']} ms: discarded {event['discarded_ms']} ms of playback.", flush=True)
+                reply = await ask(turn.pcm)
+                if demo:
+                    print('Participant (ASR):', reply.heard, flush=True)
+                    print('Agent:', reply.text, flush=True)
+                device.replies.put(reply)
+
+    result = interview.result()
+    if device.stopped != 'finished' or result['status'] != 'completed' or not approved(result):
+        reason = result['status'] if device.stopped == 'finished' else device.stopped
+        print(f"Stopped ({reason}). No call files saved.")
+        return False
+    save(out, device, result, mode)
+    return True
