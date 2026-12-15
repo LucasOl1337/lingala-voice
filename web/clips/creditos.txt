@@ -1,0 +1,27 @@
+Falas de exemplo da entrevista em lingala
+
+Os colaboradores do projeto Lingala Voice criaram estes dez áudios fictícios
+com voz sintética. Não foram usadas gravações de participantes nem vozes de
+referência. Os áudios estão disponíveis sob a licença Creative Commons
+Atribuição-CompartilhaIgual 4.0 Internacional (CC BY-SA 4.0):
+https://creativecommons.org/licenses/by-sa/4.0/
+
+Originais: https://github.com/LucasOl1337/lingala-voice/tree/main/demo
+Aqui só mudaram os nomes dos arquivos. O áudio é idêntico ao original.
+
+  yes.wav     demo/01.wav
+  adult.wav   demo/02.wav
+  pain.wav    demo/03.wav
+  story.wav   demo/04.wav
+  trust.wav   demo/05.wav
+  more.wav    demo/06.wav
+  no.wav      demo/edges/refusal-ln.wav
+  minor.wav   demo/edges/under-18.wav
+  stop.wav    demo/edges/withdrawal.wav
+  clinic.wav  demo/edges/probe-ln-fr.wav
+
+Voz em lingala: multilingual-tts/VITS-OpenBible-Lingala (CC BY-SA 4.0).
+https://huggingface.co/multilingual-tts/VITS-OpenBible-Lingala/tree/76ef440703b0b929b7fd52b8d960e9ae55c9e034
+Na criação dos originais, a reamostragem alterou o tom e a velocidade (1,13×).
+O trecho em francês de trust.wav foi gerado à parte com eSpeak NG 1.52.0.
+https://github.com/espeak-ng/espeak-ng
