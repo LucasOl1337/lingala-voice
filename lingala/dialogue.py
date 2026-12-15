@@ -40,25 +40,33 @@ _UNSURE = {
     "nayebi te", "nayebi te mpenza", "je ne sais pas", "je sais pas",
     "je ne suis pas sur", "je ne suis pas sure",
 }
-# Only exclude explicit non-interview objects. A stop elsewhere in the turn
-# still counts, even after a long answer. ASR can split or join words.
-_STOP_FR = re.compile(
-    r"\b(?:stop|arrete[rz]?|annule[rz]?|efface[rz]?|arretons|je me retire|"
-    r"je retire mon ?(?:accord|consentement)|je refuse|je decline|"
+
+# Refusing storage alone cancels participation. Apostrophes become spaces,
+# so n'enregistrez and ne m'enregistrez share the same verb and negation.
+_NO_RECORDING = re.compile(
+    r"\b(?:(?:gard|conserv|enregistr)e[rz]? (?:pas|plus|rien|jamais)|"
+    r"(?:pas|plus) d enregistrement|(?:bo|to)?(?:ko)?bomba\b.*\bte)\b"
+)
+_STOP = re.compile(
+    r"\b(?:stop|(?:arrete|annule|efface|supprime)[rz]?|arretons|je me retire|"
+    r"je retire mon ?(?:accord|consentement)|botika|tika|totika|natiki|tosuka|tosukisa|tokata|"
+    r"nalingi (?:kotika(?:li ?solo)?|kosuka))\b"
+)
+_PARTICIPATE = r"(?:kokoba|kosangana|koloba|kosolola|continuer|participer)"
+_DECLINE = re.compile(
+    r"\b(?:je refuse|je decline|je (?:n )?accepte (?:plus|pas)|"
     r"je (?:ne )?(?:consens (?:plus|pas)|suis (?:plus|pas) d accord)|"
-    r"je (?:n )?accepte (?:plus|pas)|"
-    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|"
-    r"ne (?:gardez|garde|conservez|enregistrez) (?:pas|plus))\b"
+    rf"je (?:ne )?veux (?:plus|pas {_PARTICIPATE})|na ?boyi|"
+    rf"(?:nalingi|na ?ndimi|nakokoba) (?:lisusu )?(?:{_PARTICIPATE} )?"
+    r"(?:(?:lisolo(?: oyo)?|na yo) )?(?:lisusu )?te)\b"
 )
-_STOP_LN = re.compile(
-    r"\b(?:botika|tika|totika|natiki|tosuka|tosukisa|tokata|na ?boyi|"
-    r"nalingi (?:kotika(?:li ?solo)?|kosuka)|"
-    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) "
-    r"(?:(?:lisolo(?: oyo)?|na yo) )?(?:lisusu )?)?te|"
-    r"na ?ndimi (?:kosangana )?(?:lisusu )?te|(?:ko|bo|to)?bomba .*\bte)\b"
-)
+
+# Only exclude explicit non-interview objects in open answers. A stop
+# elsewhere in the turn still counts, even after a long answer.
+_VACCINE = r"(?:(?:le|les|la|de|des) )?(?:mangwele|vaccins?|vaccination)"
 _TOPICAL = re.compile(
-    r"\b(?:(?:nalingi|na ?ndimi) te (?:mangwele|vaccins?)|natiki kobanga|"
+    rf"\b(?:(?:(?:nalingi|na ?ndimi) te|na ?boyi|je refuse|je (?:ne )?veux (?:plus|pas)|"
+    rf"je (?:ne )?suis (?:plus|pas) d accord avec) {_VACCINE}|natiki kobanga|"
     r"kobomba (?:makambo|bansango) ya mangwele te|je veux plus (?:d informations?|de details)|"
     r"a arreter (?:la maladie|les maladies|le virus))\b"
 )
@@ -229,7 +237,7 @@ class Interview:
             return ""
         words = _normalize(text)
         check = words if self.stage in ("consent", "age") else _TOPICAL.sub(" ", words)
-        if _STOP_LN.search(check) or _STOP_FR.search(check):
+        if _NO_RECORDING.search(check) or _STOP.search(check) or _DECLINE.search(check):
             self._consent = False
             return self._finish("declined" if self.stage == "consent" else "withdrawn")
         if _UNDERAGE.search(words):
