@@ -8,6 +8,10 @@ A local Python and Pipecat interviewer asks how people think about vaccines. Par
 
 **Use fictional data only.** This prototype is not a substitute for consent checks by a human. Do not use v1.0.0 to interview people: it could retain an interview after a later age correction or a request to stop. See [what the adversarial tests found](docs/quality.md).
 
+## Browser voice lab
+
+Open **Conversa ao vivo** at `/live.html` for a hands-free test in Lingala, Brazilian Portuguese or English. **Teste automático** runs a synthetic Lingala interview without microphone access. The original Portuguese guide at `/` still sends known Lingala recordings. It does not translate arbitrary speech. See [the browser guide, provider matrix and privacy boundaries](docs/live.md).
+
 ## Run the demo
 
 Use Linux x86-64 with Docker and at least 6 GiB of available RAM. Allow space for the image and about 3.2 GiB for cached model weights. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
