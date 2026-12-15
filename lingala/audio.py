@@ -38,6 +38,7 @@ class Turn:
     end_ms: int
     last_active: float
     continuation: bool = False
+    farewell: bool = False
 
 
 class Duplex:
@@ -56,6 +57,7 @@ class Duplex:
         self.interruptions = []
         self.stopped = None
         self.pending = None
+        self.farewell_checked = False
         self.pre_roll = deque(maxlen=ONSET + 7)
         self.utterance = bytearray()
         self.active = self.quiet = self.idle = 0
@@ -79,6 +81,12 @@ class Duplex:
                 "start_ms": self.pending.start_ms, "end_ms": self.pending.end_ms,
                 "interrupted": False,
             })
+            if self.pending.farewell:
+                # A courtesy is not a new interview answer or a new prompt.
+                self.farewell_checked = True
+                self.pending = None
+                self.idle = 0
+                return
             self.latencies.append(dict(
                 stage=self.prompt.stage, response=elapsed_ms(self.pending.last_active),
                 **reply.timings,
@@ -123,7 +131,7 @@ class Duplex:
             if turn is self.pending:
                 self.play(reply)
 
-        during_gate = not self.prompt.approved and self.playing
+        during_gate = not self.prompt.approved and (self.playing or self.pending is not None)
         outgoing = self.prompt.pcm[self.cursor:self.cursor + BLOCK].ljust(BLOCK, b'\0')
         self.cursor += BLOCK
         if self.recording:
@@ -131,9 +139,7 @@ class Duplex:
 
         if voiced:
             if not self.active:
-                self.early = during_gate or self.prompt.done or (
-                    self.pending is not None and not self.prompt.approved
-                )
+                self.early = during_gate or (self.prompt.done and not self.prompt.approved)
             self.active += 1
             self.quiet = self.idle = 0
             self.last_active = monotonic()
@@ -155,7 +161,7 @@ class Duplex:
                 # Retain a short tail for word endings, not the endpoint delay.
                 pcm = bytes(self.utterance[:-(self.quiet - 5) * BLOCK])
                 self.pending = Turn(pcm, self.start_ms, self.end_ms, self.last_active,
-                                    continuation=self.pending is not None)
+                                    continuation=self.pending is not None, farewell=self.prompt.done)
                 self.utterance.clear()
                 self.pre_roll.clear()
                 self.idle = 0
@@ -167,7 +173,9 @@ class Duplex:
                     self.span = ONSET
                     self.start_ms = self.now - ONSET * MS
                 if self.early:
-                    self.finish("overlap during disclosure or goodbye")
+                    self.finish("overlap during disclosure or refusal")
+                elif self.farewell_checked:
+                    self.finish("unconfirmed farewell")
                 elif self.span > MAX_BLOCKS:
                     self.finish("utterance too long")
                 elif self.playing:
@@ -175,6 +183,6 @@ class Duplex:
                 self.utterance.extend(b''.join(self.pre_roll))
             elif self.idle * MS > 30000:
                 self.finish("silence timeout")
-            elif self.prompt.done and self.idle >= 8:
+            elif self.prompt.done and self.idle >= 8 and not more_input and not self.pending:
                 self.finish("finished")
         return outgoing

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import wave
 from contextlib import asynccontextmanager
 from copy import deepcopy
@@ -12,7 +13,15 @@ import numpy as np
 
 from .audio import BLOCK, ENDPOINT, MAX_SECONDS, MS, SAMPLES, SILENCE, Duplex
 from .dialogue import Interview
-from .pipeline import RATE, approved, voice_pipeline
+from .pipeline import RATE, Reply, approved, voice_pipeline
+
+
+def courtesy(text):
+    # Positive, whole-utterance check only. A question, a correction, an
+    # empty hypothesis or extra words after a thank-you are not clearance.
+    words = ' '.join(text.casefold().split())
+    return re.fullmatch(r'(?:matondi(?: mingi)?|merci(?: beaucoup)?|tikala malamu|au revoir)[.!]?',
+                        words) is not None
 
 
 def read_pcm(path: Path) -> bytes:
@@ -45,7 +54,12 @@ async def play_files(device, files, demo):
     while not device.stopped:
         incoming = SILENCE
         more = False
-        if not device.prompt.done and not device.pending:
+        extra = (device.prompt.done and device.prompt.approved and not device.farewell_checked
+                 and device.number <= len(files))
+        if extra and device.number < len(files):
+            device.finish('unexpected extra input')
+            return
+        if (not device.prompt.done or extra) and not device.pending:
             if device.number != number:
                 number = device.number
                 if number > len(files):
@@ -63,6 +77,10 @@ async def play_files(device, files, demo):
             elif i > len(data) + ENDPOINT * BLOCK and not device.utterance:
                 device.finish("no speech detected")
                 return
+            if extra and not device.utterance:
+                # Do not finish before the last supplied file has been heard,
+                # even if it starts with silence or contains no speech at all.
+                more = True
             offset += 1
         device.tick(incoming, more_input=more)
         n += 1
@@ -133,6 +151,19 @@ async def call(speech, mode: str, files: list[bytes] | None, out: Path) -> bool:
                     turn = await turns.get()
                 if turn is None:
                     break
+                if turn.farewell:
+                    # No new dialogue decision or TTS after the goodbye. Do
+                    # not treat a long or fragmented statement as a courtesy.
+                    if turn.continuation or len(turn.pcm) > 6 * RATE * 2:
+                        device.finish('unconfirmed farewell')
+                        break
+                    async with asyncio.timeout(90):
+                        text = await asyncio.to_thread(speech.transcribe, turn.pcm)
+                    if not courtesy(text):
+                        device.finish('unconfirmed farewell')
+                        break
+                    device.replies.put((turn, Reply('', 'done', True, True, heard=text)))
+                    continue
                 if demo and not turn.continuation and device.transcript[-1]['interrupted']:
                     event = device.interruptions[-1]
                     print(f"Barge-in at {event['cut_ms']} ms: discarded {event['discarded_ms']} ms of playback.", flush=True)
