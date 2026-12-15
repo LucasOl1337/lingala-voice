@@ -10,6 +10,19 @@ The interviewer explains participation and local recording, asks for verbal cons
 
 The first open question is **“Soki oyoki liloba mangwele, okanisaka nini?”** (What comes to mind when you hear the word vaccines?). Listen for the follow-up. If the participant mentions *pasi* (pain), the interviewer asks what brought that to mind. After the follow-up it asks about trusted information sources, invites a final thought and thanks the participant.
 
+## Reading the output
+
+Open `call.wav` and `call.json` together. The WAV mixes both voices, including pauses and any overlap. The JSON uses milliseconds relative to the recording for turn boundaries. The transcript shows the recognizer's hypothesis for the participant and the **planned** text for the interviewer. An `interrupted: true` prompt was not played in full.
+
+| Field | Interpretation |
+| --- | --- |
+| `status`, `consent`, `eligible` | Outcome and explicit verbal checks. |
+| `answers`, `themes` | Recognized answers by question and the topics mentioned. |
+| `latency_ms` | Per reply, time spent in `asr`, `dialogue` and `tts`. `response` measures from the last speech-active block to the first output block, including end-of-turn silence and scheduling. |
+| `interruptions` | Subtract `speech_start_ms` from `cut_ms` to measure how long the interviewer continued after detected speech began. `discarded_ms` is the unplayed tail. |
+
+These are application timings, not microphone-to-ear measurements. Detection uses 32 ms audio blocks. The timing excludes hardware buffers and cannot tell how long the detector took to recognize the onset of speech.
+
 ## Why this design
 
 - **Local audio instead of a phone or browser service.** The same interview can run against WAV input on a machine without a sound card. No phone number, web app or hosted speech API is needed.
@@ -20,5 +33,7 @@ The first open question is **“Soki oyoki liloba mangwele, okanisaka nini?”**
 ## Scope and data handling
 
 This is an engineering demonstration with synthetic speech. It does not establish accuracy for native speakers, regional varieties, noisy rooms or sustained French conversation. Recognition errors can affect even a yes/no decision. Before a study, have fluent Lingala speakers review the prompts and recordings, measure false accepts and refusals on representative audio, and arrange ethics review, secure storage and a deletion policy.
+
+The fictional demo retains the opening so you can inspect both consent and age checks. In `mic` and `wav` mode, the saved audio and transcript exclude those checks. The app buffers the call in memory and writes the two files only after a completed, consenting, eligible interview. Refusing, withdrawing or aborting leaves no new call files. The app does not delete WAVs that you supplied.
 
 Use fictional answers. A voice recording can identify a person. Local files are not anonymized or encrypted by the application. Do not commit recordings or transcripts from real people.
