@@ -1,0 +1,10 @@
+# Python 3.11, Linux x86_64. The +cpu wheels live in the PyTorch CPU index.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchaudio==2.8.0+cpu
+transformers==4.57.6
+huggingface-hub==0.36.2
+coqui-tts==0.28.0
+six==1.17.0  # imported by Coqui's text tokenizer
+numpy>=1.26.4,<3
+soxr==1.2.0
