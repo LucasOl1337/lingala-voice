@@ -12,7 +12,9 @@ class DemoAudioTest(unittest.TestCase):
     def test_demo_files_are_nonempty_pcm(self):
         clips = sorted(DEMO.glob("*.wav"))
         self.assertEqual([clip.name for clip in clips], [f"{i:02}.wav" for i in range(1, 7)])
-        for path in clips:
+        edges = sorted((DEMO / "edges").glob("*.wav"))
+        self.assertEqual(len(edges), 7)
+        for path in clips + edges:
             with self.subTest(path=path), wave.open(str(path)) as clip:
                 self.assertEqual(clip.getparams()[:3], (1, 2, 16_000))
                 self.assertEqual(clip.getcomptype(), "NONE")

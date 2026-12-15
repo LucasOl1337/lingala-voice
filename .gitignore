@@ -10,5 +10,6 @@ __pycache__/
 .ruff_cache/
 *.wav
 !demo/*.wav
+!demo/edges/*.wav
 call.json
 !sample/call.json

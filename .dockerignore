@@ -5,6 +5,8 @@
 !lingala/*.py
 !demo/
 !demo/*.wav
+!demo/edges/
+!demo/edges/*.wav
 !tests/
 !tests/*.py
 !tools/
