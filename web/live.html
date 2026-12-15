@@ -18,7 +18,7 @@
         <a href="./">Voltar ao teste guiado</a>
       </header>
       <div id="setup">
-        <p class="lead">Use fones. Fale para interromper a voz e faça uma pausa para enviar sua resposta.</p>
+        <p class="lead">Use fones. Para interromper a resposta, basta falar.</p>
         <div class="selectors">
           <label>Idioma
             <select id="lang" disabled aria-describedby="availability">
@@ -44,12 +44,24 @@
           </label>
         </div>
         <p id="availability"></p>
+        <div class="microphone">
+          <label>Microfone
+            <select id="device" aria-describedby="check-signal">
+              <option value="">Padrão do sistema</option>
+            </select>
+          </label>
+          <button id="check" aria-describedby="check-signal">Conferir sinal</button>
+          <div class="reading">
+            <meter id="check-level" min="0" max="1" value="0" aria-label="Nível no teste local" hidden></meter>
+            <span id="check-signal" role="status">Teste local, sem envio.</span>
+          </div>
+        </div>
         <div class="notice" aria-live="polite">
           <strong id="purpose"></strong>
           <p id="privacy"></p>
           <label id="authorization" hidden>
             <input type="checkbox" id="cloud" autocomplete="off" aria-describedby="privacy">
-            Autorizo o envio a terceiros nesta conversa. A API pode cobrar mesmo com assinatura.
+            Autorizo o envio a terceiros nesta conversa. A API pode gerar cobranças.
           </label>
         </div>
         <button class="primary" id="start" disabled>
@@ -67,6 +79,10 @@
       </div>
       <div id="session" hidden>
         <strong id="effective"></strong>
+        <div class="reading">
+          <meter id="level" min="0" max="1" value="0" aria-label="Nível do microfone"></meter>
+          <span id="signal"></span>
+        </div>
         <div id="turns" role="region" aria-label="Último turno e resultados" tabindex="0">
           <div aria-live="polite">
             <div id="question" hidden>
