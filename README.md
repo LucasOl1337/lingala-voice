@@ -4,6 +4,8 @@ A local Python and Pipecat interviewer asks how people think about vaccines. The
 
 [Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0) · [Read the sample call](sample/call.json)
 
+[![Watch the English walkthrough with the Lingala interview and interruption replay](docs/walkthrough.jpg)](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0)
+
 ## Run the demo
 
 Use Linux x86-64 with Docker. Allow space for the image and about 3.2 GiB for cached model weights. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
@@ -35,7 +37,7 @@ The first open question is **“Soki oyoki liloba mangwele, okanisaka nini?”**
 
 ## Verify the run
 
-The unit suite works without speech weights. The second command uses only the Python standard library and checks the actual demo files, including the interruption.
+The unit suite works without speech weights. The second command uses the Python standard library to compare the mixed recording with the fourth participant WAV. It checks that both voices were audible before the cut and that only the participant remained immediately afterwards.
 
 ```sh
 docker run --rm --network=none lingala-voice:local python -m unittest discover -s tests
@@ -63,11 +65,11 @@ docker run --rm --network=none --user "$(id -u):$(id -g)" \
   lingala-voice:local python -m lingala wav --out /out /inputs/no.wav
 ```
 
-Expect a closed interview and no call files. To supply a whole conversation, replace the last argument with the ordered paths to the answers, starting with consent and age.
+For a recognized refusal, expect `Stopped (declined)`, exit status 1 and no call files. Only completed calls return 0. To supply a whole conversation, replace the last argument with the ordered paths to the answers, starting with consent and age.
 
 ## Spoken controls
 
-The agent continues in Lingala. It can recognize short French switches, not translate arbitrary French. These are examples the dialogue understands **if transcribed correctly**:
+The agent continues in Lingala. The recognizer handles some short French phrases, but it does not translate French. In the demo, the participant says *au centre de santé* (at the health center) in a Lingala answer. These are examples the dialogue understands **if transcribed correctly**:
 
 | Intent | Lingala | French |
 | --- | --- | --- |
