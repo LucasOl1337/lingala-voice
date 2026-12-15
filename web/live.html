@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f6f5">
+  <title>Conversa ao vivo · Lingala Voice</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="live.css">
+  <script type="module" src="live.js"></script>
+</head>
+<body>
+  <main id="app" data-state="idle">
+    <section id="conversation" aria-labelledby="title">
+      <header>
+        <h1 id="title">Conversa ao vivo</h1>
+        <a href="./">Voltar ao teste guiado</a>
+      </header>
+      <div id="setup">
+        <p class="lead">Use fones. Fale para interromper a voz e faça uma pausa para enviar sua resposta.</p>
+        <div class="selectors">
+          <label>Idioma
+            <select id="lang" disabled aria-describedby="availability">
+              <option value="pt">Português</option>
+              <option value="en">Inglês</option>
+              <option value="ln">Lingala</option>
+            </select>
+          </label>
+          <label>Voz e transcrição
+            <select id="voice" disabled aria-describedby="availability">
+              <option value="local">Local</option>
+              <option value="elevenlabs">ElevenLabs</option>
+              <option value="gemini-live">Gemini Live</option>
+            </select>
+          </label>
+          <label>Conversa
+            <select id="brain" disabled aria-describedby="availability purpose">
+              <option value="rules">Entrevista com regras</option>
+              <option value="gemini">Livre com Gemini</option>
+              <option value="gemini-live">Gemini Live</option>
+              <option value="grok">Livre com Grok</option>
+            </select>
+          </label>
+        </div>
+        <p id="availability"></p>
+        <div class="notice" aria-live="polite">
+          <strong id="purpose"></strong>
+          <p id="privacy"></p>
+          <label id="authorization" hidden>
+            <input type="checkbox" id="cloud" autocomplete="off" aria-describedby="privacy">
+            Autorizo o envio a terceiros nesta conversa. A API pode cobrar mesmo com assinatura.
+          </label>
+        </div>
+        <button class="primary" id="start" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
+          Iniciar com microfone
+        </button>
+        <div class="alternative">
+          <div>
+            <h2>Lingala sem microfone</h2>
+            <p id="about-test">Confira como a entrevista local reage a 6 falas sintéticas.</p>
+          </div>
+          <button id="auto" aria-describedby="about-test" disabled>Teste automático</button>
+        </div>
+        <noscript>Ative o JavaScript para iniciar a conversa.</noscript>
+      </div>
+      <div id="session" hidden>
+        <strong id="effective"></strong>
+        <div id="turns" role="region" aria-label="Último turno e resultados" tabindex="0">
+          <div aria-live="polite">
+            <div id="question" hidden>
+              <div class="label" id="speaker"></div>
+              <h2 id="prompt"></h2>
+            </div>
+            <div id="transcript" hidden>
+              <div class="label" id="who"></div>
+              <p id="heard"></p>
+            </div>
+          </div>
+          <div id="comparison-live" hidden>
+            <strong id="result" role="status"></strong>
+            <table hidden>
+              <caption>Respostas às falas sintéticas em lingala</caption>
+              <thead><tr><th scope="col">Fala</th><th scope="col">Transcrição</th><th scope="col">Esperado</th><th scope="col">Resultado</th></tr></thead>
+              <tbody id="results"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div id="controls">
+        <div id="status" role="status"></div>
+        <button id="retry" hidden>Tentar de novo</button>
+        <button class="plain" id="skip" hidden>Pular áudio</button>
+        <button id="stop" hidden aria-keyshortcuts="Escape">Encerrar e limpar</button>
+      </div>
+      <footer>Para maiores de 18 anos. Use apenas dados fictícios. <a href="clips/creditos.txt">Créditos dos áudios</a></footer>
+    </section>
+  </main>
+</body>
+</html>
