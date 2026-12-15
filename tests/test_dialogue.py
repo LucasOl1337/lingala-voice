@@ -1,0 +1,158 @@
+"""Exercise final ASR hypotheses through the public interview contract."""
+
+import unittest
+
+from lingala.dialogue import Interview
+
+
+def interview(*turns):
+    call = Interview()
+    call.start()
+    for text in turns:
+        call.respond(text)
+    return call
+
+
+class TestDialogue(unittest.TestCase):
+    def assert_closed_without_data(self, call):
+        self.assertTrue(call.done)
+        result = call.result()
+        self.assertNotEqual(result["status"], "completed")
+        self.assertEqual(result["answers"], {})
+        self.assertEqual(result["themes"], [])
+        self.assertEqual(call.respond("Ee, nandimi."), "")
+        self.assertEqual(call.result(), result)
+
+    def test_disclosure_before_two_independent_gates(self):
+        call = Interview()
+        opening = call.start()
+        for word in ("Mbote", "bolukiluki", "bolingi", "bomba", "ordinatere", "Ondimi"):
+            self.assertIn(word, opening)
+        self.assertEqual(call.stage, "consent")
+        self.assertIsNone(call.result()["consent"])
+        self.assertIsNone(call.result()["eligible"])
+        self.assertIn("mbula zomi na mwambe", call.respond("Ɛɛ, nandimi!"))
+        self.assertEqual(call.stage, "age")
+        self.assertIs(call.result()["consent"], True)
+        self.assertIsNone(call.result()["eligible"])
+        self.assertIn("okanisaka nini", call.respond("Nazali na mbula ntuku mibale."))
+        self.assertEqual(call.stage, "perception")
+        self.assertIs(call.result()["eligible"], True)
+        self.assertEqual(call.result()["answers"], {})
+
+    def test_unsolicited_yes_does_not_bypass_disclosure(self):
+        call = Interview()
+        self.assertIn("Mbote", call.respond("oui"))
+        self.assertIsNone(call.result()["consent"])
+
+    def test_refusals_override_agreement(self):
+        for text in ("Te.", "Te, nandimi te", "Ee, nandimi te.", "Non merci", "Naboyi",
+                     "Oui, mais pas d’enregistrement", "Nandimi, mais je refuse de participer"):
+            with self.subTest(text=text):
+                call = interview(text)
+                self.assertIs(call.result()["consent"], False)
+                self.assertIsNone(call.result()["eligible"])
+                self.assert_closed_without_data(call)
+
+    def test_ambiguous_consent_is_not_yes(self):
+        for text in ("", "…", "Euh", "ok", "oui?", "oui...", "oui mais", "e", "nandi", "nandimite",
+                     "ye nandimi", "Nayebi te", "Je ne sais pas",
+                     "Ee, peut-être", "Nandimi soki...", "J’ai 18 ans", "Elle a dit oui"):
+            with self.subTest(text=text):
+                call = interview(text)
+                self.assertEqual(call.stage, "consent")
+                self.assertIsNone(call.result()["consent"])
+                self.assertNotIn("okanisaka nini", call.respond("Je ne sais pas"))
+                self.assert_closed_without_data(call)
+
+    def test_one_clarification_per_gate(self):
+        call = interview("Mmm", "Oui, j’accepte", "Je réfléchis", "Ee, nakokisi")
+        self.assertEqual(call.stage, "perception")
+        self.assert_closed_without_data(interview("", ""))
+        self.assert_closed_without_data(interview("oui", "zongela", "pardon"))
+
+    def test_adult_self_reports(self):
+        for text in ("18", "oui", "Ee", "J’ai dix-huit ans", "Oui, j'ai 19 ans.", "35 ans",
+                     "Nazali na mbula zomi na mwambe", "Ee, nazali na mbula 18", "Je suis majeure"):
+            with self.subTest(text=text):
+                self.assertEqual(interview("Oui, nandimi", text).stage, "perception")
+
+    def test_under_18_and_late_corrections_close_immediately(self):
+        for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
+                     "Nazali na mbula zomi na nsambo", "Nakokisi mbula 18 te", "Je suis mineure"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", text)
+                self.assert_closed_without_data(call)
+                self.assertIs(call.result()["eligible"], False)
+        for turns in ([], ["oui", "oui", "Nabangaka pasi."]):
+            self.assert_closed_without_data(interview(*turns, "En fait, j'ai 16 ans."))
+
+    def test_cannot_assume_age_from_a_number_or_a_skip(self):
+        for text in ("Mon frère a 22 ans", "18 demain", "17 ou 18", "18?", "-18", "2020",
+                     "Je vais avoir 18 ans", "mwa 18", "Je préfère ne pas le dire", "Nandimi",
+                     "nazali na mbona tuku mibale"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", text, text)
+                self.assert_closed_without_data(call)
+                self.assertIsNot(call.result()["eligible"], True)
+        self.assert_closed_without_data(interview("toleka"))
+        self.assert_closed_without_data(interview("oui", "je passe"))
+
+    def test_follow_up_depends_on_what_was_mentioned(self):
+        for text, cue in (("Nabangaka mangwele mpo na pasi.", "pasi"),
+                          ("J'ai peur", "kobanga"), ("Le coût", "ntalo"),
+                          ("Nayebi te", "koyeba nini"),
+                          ("Nazali na confiance na monganga", "motema"),
+                          ("Je pense à l'école", "okanisa bongo")):
+            with self.subTest(text=text):
+                call = interview("oui", "ee")
+                question = call.respond(text)
+                self.assertIn(cue, question)
+                self.assertEqual(call.stage, "probe")
+                self.assertEqual(call.result()["answers"], {})
+                self.assertEqual(call.respond("Répétez s’il vous plaît"), question)
+
+    def test_raw_answers_not_templates_and_topics_not_sentiment(self):
+        answers = {
+            "perception": "  Je n’ai PAS peur.  ",
+            "probe": "Ndeko na ngai ayokaki pasi na loboko.",
+            "information": "Natyelaka monganga na ngai motema. Il m’écoute.",
+            "closing": "Pasi",
+        }
+        call = interview("Oui", "Ee")
+        for stage, text in answers.items():
+            self.assertEqual(call.stage, stage)
+            reply = call.respond(text)
+        self.assertIn("Tikala malamu", reply)
+        self.assertTrue(call.done)
+        result = call.result()
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["answers"], answers)
+        self.assertEqual(result["themes"], ["fear", "pain", "trust", "health workers"])
+        result["answers"].clear()
+        self.assertEqual(call.result()["answers"], answers)
+
+    def test_skip_first_question_also_skips_its_probe(self):
+        call = interview("oui", "ee", "je passe")
+        self.assertEqual(call.stage, "information")
+        call.respond("toleka motuna oyo")
+        call.respond("Je pense à mes parents.")
+        self.assertEqual(call.result()["answers"], {"closing": "Je pense à mes parents."})
+        self.assertEqual(call.result()["themes"], [])
+
+    def test_no_medical_advice(self):
+        call = interview("Nandimi", "18")
+        reply = call.respond("Dois-je me faire vacciner?")
+        self.assertIn("mpo na kopesa toli ya monganga te", reply)
+        self.assertEqual(call.stage, "perception")
+        self.assert_closed_without_data(interview("oui", "oui", "pasi", "", ""))
+
+    def test_withdrawal_before_and_after_answering(self):
+        for stop in ("Tika!", "Nalingi kokoba te", "Stop merci", "Je veux arrêter.",
+                     "Nalingi lisusu te", "Effacez tout", "Je retire mon accord, merci."):
+            for turns in ([], ["oui", "pasi"], ["oui", "pasi", "pasi", "monganga"]):
+                with self.subTest(stop=stop, turns=turns):
+                    call = interview("Nandimi", *turns, stop)
+                    self.assertEqual(call.result()["status"], "withdrawn")
+                    self.assertIs(call.result()["consent"], False)
+                    self.assert_closed_without_data(call)
