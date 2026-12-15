@@ -123,6 +123,21 @@ class TestDialogue(unittest.TestCase):
                 self.assertIsNot(call.result()["eligible"], True)
                 self.assert_closed_without_data(call)
 
+    def test_restate_age_once_without_answering_the_perception_question(self):
+        for age in ("Nazali na mbula ntuku misato na mitano", "J'ai trente-cinq ans", "Oui, j'ai 19 ans"):
+            with self.subTest(age=age):
+                call = interview("Nandimi", age, age)
+                self.assertEqual(call.stage, "perception")
+                self.assertIs(call.result()["eligible"], True)
+                self.assert_closed_without_data(interview("Nandimi", age, age, age))
+                opinion = age + " et je pense à la protection de mes enfants"
+                for text in (opinion, age, "maman", "matondi"):
+                    call.respond(text)
+                self.assertEqual(call.result()["answers"]["perception"], opinion)
+                self.assertEqual(call.result()["answers"]["probe"], age)
+        for text in ("Oui", "18", "Mon enfant a 19 ans"):
+            self.assertEqual(interview("Oui", "Oui", text).stage, "probe")
+
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
                      "Mbula zomi na motoba", "Oui, seize ans", "zomi na misato", "Oui, j'ai encore 17 ans",

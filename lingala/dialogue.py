@@ -146,6 +146,14 @@ def _adult(words: str) -> bool | None:
     return None
 
 
+def _restates_age(words: str) -> bool:
+    # Only a standalone, explicit age report. A bare yes or number, a
+    # relative's age or a longer opinion mentioning age is still an answer.
+    return _adult(words) is True and bool(re.search(
+        rf"\b(?:naza(?:li)? na mbula|j ai .+ ans|je suis majeure?|{_TURNED} mbula)\b", words
+    ))
+
+
 # Topic labels denote mentions only, not agreement, sentiment or medical facts.
 # The same evidence chooses the probe and tags the verbatim responses.
 _TOPICS = {
@@ -273,6 +281,9 @@ class Interview:
             if words in _UNSURE:
                 return self._repeat()
             return self._gate(words)
+
+        if self.stage == "perception" and _restates_age(words):
+            return self._repeat()
 
         if _asks_for_advice(words):
             return self._repeat("Nazali awa mpo na koyoka yo, mpo na kopesa toli ya monganga te. ")
