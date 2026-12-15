@@ -169,7 +169,9 @@ class _Relay:
                     data = await _receive(gemini)
                     if 'serverContent' in data:
                         await self._content(data['serverContent'])
-                    elif 'usageMetadata' not in data:
+                    # The provider may announce a resumable session between the
+                    # last PCM block and turnComplete. Never retain the handle.
+                    elif not ('usageMetadata' in data or 'sessionResumptionUpdate' in data):
                         raise ValueError
 
 

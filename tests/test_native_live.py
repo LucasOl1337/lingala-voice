@@ -120,6 +120,8 @@ class NativeLiveTest(unittest.IsolatedAsyncioTestCase):
                            inputTranscription={'text': 'i!'}, outputTranscription={'text': 'Olá'})
         self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
         self.assertEqual(await self.ws.receive_bytes(timeout=2), b'ab')
+        # Real Live sessions can announce resumption just before generationComplete.
+        await self.provider.send_json({'sessionResumptionUpdate': {'resumable': True}})
         await self.provider.send_bytes(json.dumps({'serverContent': {
             'outputTranscription': {'text': ', tudo bem? '}, 'generationComplete': True,
         }}).encode())
