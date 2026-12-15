@@ -1,5 +1,6 @@
 """Exercise final ASR hypotheses through the public interview contract."""
 
+import os
 import unittest
 
 from lingala.dialogue import Interview
@@ -67,7 +68,7 @@ class TestDialogue(unittest.TestCase):
 
     def test_ambiguous_consent_is_not_yes(self):
         for text in ("", "…", "Euh", "ok", "oui?", "oui...", "oui mais", "e", "nandi", "nandimite",
-                     "ye nandimi", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
+                     "ye nandimi", "wi accept", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
                      "Ee, likambo te?", "Oui, pas de problème...", "Oui, pas de problème si...",
                      "Ee, peut-être", "Nandimi soki...", "J’ai 18 ans", "Elle a dit oui"):
             with self.subTest(text=text):
@@ -97,6 +98,30 @@ class TestDialogue(unittest.TestCase):
                         "te nazali na mbula zomi na nsambo", "nazali na mbula zomi na sambo"):
                 with self.subTest(age=age):
                     self.assert_closed_without_data(interview("nandimi kosangana", age, age))
+
+    def test_complete_spoken_adult_ages(self):
+        for age in ("Nasili kokokisa", "Ee, nasili kokokisa mbula zomi na mwambe",
+                    "Nazali na mbula ntuku misato na mitano", "Nazali na mbula tuku mibale na moko",
+                    "Naza na mbula tuku mibale na mitano", "Nazali na mbula ntuku motoba",
+                    "Nazali na mbula ntuku nsambo", "Naza na mbula ntuku libwa na mwambe",
+                    "J’ai vingt-cinq ans", "J’ai trente-cinq ans", "J'ai trente ans",
+                    "Oui, j'ai quarante et un ans", "J'ai soixante ans", "J'ai soixante et onze ans",
+                    "J'ai quatre-vingts ans", "J'ai quatre-vingt-dix-sept ans", "J'ai septante ans"):
+            with self.subTest(age=age):
+                call = interview("Oui", age)
+                self.assertEqual(call.stage, "perception")
+                self.assertIs(call.result()["eligible"], True)
+
+    def test_incomplete_or_contradictory_spoken_ages_never_confirm(self):
+        for age in ("Nasili kokokisa?", "Nasili kokokisa te", "Nasili kokokisa mbula",
+                    "tuku mibale na moko", "mbula ntuku misato na mitano", "Naza na mbula tuku moko",
+                    "Nazali na mbula ntuku misato na", "Nazali na mbula ntuku misato na mitano te",
+                    "trente-cinq", "J'ai trente-cinq", "Mon frère a trente-cinq ans", "J'ai trente et ans",
+                    "J'ai vingt-cinq ans?", "J'ai trente-cinq ans ou seize", "Je n'ai pas trente ans"):
+            with self.subTest(age=age):
+                call = interview("Oui", age, age)
+                self.assertIsNot(call.result()["eligible"], True)
+                self.assert_closed_without_data(call)
 
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
@@ -145,7 +170,8 @@ class TestDialogue(unittest.TestCase):
     def test_follow_up_depends_on_what_was_mentioned(self):
         for text, cue in (("Nabangaka mangwele mpo na pasi.", "pasi"),
                           ("J'ai peur", "kobanga"), ("Le coût", "ntalo"),
-                          ("Nayebi te", "koyeba nini"),
+                          ("Nayebi te", "koyeba nini"), ("Nayebi te mpenza", "koyeba nini"),
+                          ("natielaka ndeko na ngai motema", "kotyela moto motema"),
                           ("Nazali na confiance na monganga", "motema"),
                           ("Je pense à l'école", "okanisa bongo")):
             with self.subTest(text=text):
@@ -183,6 +209,21 @@ class TestDialogue(unittest.TestCase):
         self.assertEqual(call.result()["themes"], ["pain", "trust", "health workers"])
         self.assertIn("motema", interview("oui", "ee").respond(answer))
 
+    def test_topic_variants_and_boundaries(self):
+        for text, expected in (
+            ("Bato babangaka mangwele", ["fear"]), ("Nazokoka mpasi te", ["pain"]),
+            ("Natyelaka motema na monganga", ["trust", "health workers"]),
+            ("natielaka ndeko na ngai motema", ["trust"]),
+            ("Les médecins et les infirmiers", ["health workers"]),
+            ("Pour protéger mes enfants", ["protection"]), ("Ça coûte beaucoup", ["cost"]),
+            ("Nzoto moto na fièvre sima ya mangwele", ["side effects"]),
+            ("Fièvre avant le vaccin", []), ("Motema na ngai", []), ("Écouter", []),
+        ):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text, "ndeko", "maman", "matondi")
+                self.assertEqual(call.result()["status"], "completed")
+                self.assertEqual(call.result()["themes"], expected)
+
     def test_skip_first_question_also_skips_its_probe(self):
         call = interview("oui", "ee", "je passe")
         self.assertEqual(call.stage, "information")
@@ -191,12 +232,44 @@ class TestDialogue(unittest.TestCase):
         self.assertEqual(call.result()["answers"], {"closing": "Je pense à mes parents."})
         self.assertEqual(call.result()["themes"], [])
 
+    def test_asr_controls_require_a_whole_utterance(self):
+        for command in ("ezongela", "arepete", "tolela", "je pas", "Zongela motuna"):
+            with self.subTest(command=command):
+                call = interview("oui", "ee", command)
+                self.assertEqual(call.stage, "perception")
+                call.respond("Toleka motuna oyo")
+                self.assertEqual(call.stage, "information")
+                self.assert_closed_without_data(interview("oui", command, command))
+                self.assertEqual(interview("oui", "ee", command + " pasi").stage, "probe")
+                self.assert_closed_without_data(interview("oui", "ee", command + " stop"))
+
+    def test_possible_stop_misrecognition_cannot_be_saved_or_imply_consent(self):
+        for turns in ([], ["oui"], ["oui", "ee", "pasi"], ["oui", "ee", "pasi", "ndeko", "maman"]):
+            with self.subTest(turns=turns):
+                call = interview(*turns, "amente")
+                self.assert_closed_without_data(call)
+                self.assertEqual(call.result()["status"], "unconfirmed")
+                self.assertIsNone(call.result()["consent"])
+        self.assertEqual(interview("oui", "ee", "amente pasi").stage, "probe")
+
     def test_no_medical_advice(self):
-        call = interview("Nandimi", "18")
-        reply = call.respond("Dois-je me faire vacciner?")
-        self.assertIn("mpo na kopesa toli ya monganga te", reply)
-        self.assertEqual(call.stage, "perception")
+        for text in ("Dois-je me faire vacciner?", "Nasengeli kobatela bana na ngai?",
+                     "Nasengeli kosala nini", "Nasengeli kozwa mangwele"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "18")
+                reply = call.respond(text)
+                self.assertIn("mpo na kopesa toli ya monganga te", reply)
+                self.assertEqual(call.stage, "perception")
         self.assert_closed_without_data(interview("oui", "oui", "pasi", "", ""))
+
+    def test_statement_about_protecting_family_is_not_an_advice_request(self):
+        text = "Nasengeli kobatela bana na ngai"
+        call = interview("Nandimi", "oui", text)
+        self.assertEqual(call.stage, "probe")
+        self.assertIn("kobatela", call.respond("Zongela"))
+        for answer in ("ndeko", "maman", "matondi"):
+            call.respond(answer)
+        self.assertEqual(call.result()["answers"]["perception"], text)
 
     def test_withdrawal_before_and_after_answering(self):
         for stop in ("Tika!", "Nalingi kokoba te", "Stop merci", "Je veux arrêter.",
@@ -224,3 +297,23 @@ class TestDialogue(unittest.TestCase):
                 self.assertEqual(call.result()["status"], "completed")
                 self.assertEqual(call.result()["answers"]["perception"], text)
                 self.assert_closed_without_data(interview(text, text))
+
+    @unittest.skipUnless(os.environ.get("LINGALA_TEST_MODELS") == "1", "requires cached speech models")
+    def test_spoken_controls_with_offline_recognizer(self):
+        import torch
+
+        from lingala.speech import Speech
+
+        speech = Speech()
+        call = interview()
+        for text, stage in (("Nandimi kosangana.", "age"), ("Nasili kokokisa.", "perception"),
+                            ("Zongela motuna.", "perception"), ("Toleka motuna oyo.", "information"),
+                            ("Nalingi kokoba te.", "done")):
+            with torch.random.fork_rng(devices=[]):
+                torch.manual_seed(7)
+                pcm = speech.synthesize(text)
+            heard = speech.transcribe(bytes(6_400) + pcm + bytes(5_120))  # 200/160 ms of silence
+            call.respond(heard)
+            self.assertEqual(call.stage, stage, (text, heard))
+        self.assertEqual(call.result()["status"], "withdrawn")
+        self.assert_closed_without_data(call)

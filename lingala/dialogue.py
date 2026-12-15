@@ -36,7 +36,10 @@ _YES = {"ee", "oui"}
 _CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
 _NO_PROBLEM = r"(?:likambo te|pas de probleme)"
 _NO = re.compile(r"\b(te|non|pas|jamais)\b")
-_UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
+_UNSURE = {
+    "nayebi te", "nayebi te mpenza", "je ne sais pas", "je sais pas",
+    "je ne suis pas sur", "je ne suis pas sure",
+}
 # Only exclude explicit non-interview objects. A stop elsewhere in the turn
 # still counts, even after a long answer. ASR can split or join words.
 _STOP_FR = re.compile(
@@ -65,20 +68,19 @@ _SKIP = {
     "je ne veux pas repondre", "je prefere ne pas repondre",
 }
 _REPEAT = {
-    "zongela", "zongela motuna", "zongela naino", "okoki kozongela motuna",
-    "loba lisusu", "nayoki te", "repete", "repetez", "pardon",
+    "zongela", "ezongela", "zongela motuna", "zongela naino", "okoki kozongela motuna",
+    "loba lisusu", "nayoki te", "repete", "repetez", "arepete", "pardon",
 }
 
 # Self-reported age only. A date, future birthday, relative's age or range
 # must not match just because it contains the number 18.
 _AGE = re.compile(
-    r"(?:(?:ee|oui) )?(?:(?:nazali na |naza na )?mbula |j ai )?"
+    r"(?:(?:naza(?:li)? na )?mbula |j ai )?"
     r"([1-9][0-9]?|1[01][0-9]|dix (?:sept|huit|neuf)|vingt|"
     r"zomi na (?:sambo|nsambo|mwambe|libwa))"
     r"(?: ans)?"
 )
-# ASR may drop the nasal onset in ntuku (tens). Require the full age frame.
-_TENS = re.compile(r"(?:(?:ee|oui) )?naza(?:li)? na mbula n?tuku (?:mibale|misato|minei|mitano)")
+
 # A correction can come even in the last open answer. Require first-person
 # evidence, not just a mention of a child's age. Don't split zomi na mwambe (18).
 _MINOR_FR = (
@@ -95,16 +97,28 @@ _UNDERAGE = re.compile(
     rf"{_TURNED} (?:naino )?(?:(?:mbula )?(?:18|zomi na mwambe) )?te|"
     rf"(?:naza(?:li)? na|{_TURNED}) mbula (?:{_MINOR_LN}|(?:18|zomi na mwambe) te))\b"
 )
-_ADULT = {
-    "nakokisi", "nakokisi mbula zomi na mwambe", "nakokisi mbula 18",
-    "je suis majeur", "je suis majeure", "j ai plus de 18 ans", "j ai plus de dix huit ans",
-}
+
+# Require a complete first-person age for spoken tens, including when ASR
+# drops the nasal onset of ntuku. Never infer adulthood from a loose fragment.
+_TENS_LN = r"mibale|misato|minei|mitano|motoba|n?sambo|mwambe|libwa"
+_UNITS_FR = r"deux|trois|quatre|cinq|six|sept|huit|neuf"
+_TEENS_FR = r"dix(?: (?:sept|huit|neuf))?|douze|treize|quatorze|quinze|seize"
+_TENS_FR = (
+    rf"(?:vingt|trente|quarante|cinquante|soixante|septante|huitante|nonante)(?: (?:et un|{_UNITS_FR}))?|"
+    rf"soixante (?:et onze|{_TEENS_FR})|quatre vingts?|quatre vingt (?:un|{_UNITS_FR}|onze|{_TEENS_FR})"
+)
+_ADULT = re.compile(
+    rf"{_TURNED}(?: mbula (?:zomi na mwambe|18))?|"
+    rf"naza(?:li)? na mbula n?tuku (?:{_TENS_LN})(?: na (?:moko|{_TENS_LN}))?|"
+    rf"je suis majeure?|j ai (?:plus de (?:18|dix huit)|{_TENS_FR}) ans"
+)
 
 
 def _adult(words: str) -> bool | None:
-    if words in _YES or _TENS.fullmatch(words) or re.sub(r"^(?:ee|oui) ", "", words) in _ADULT:
+    statement = re.sub(r"^(?:ee|oui) ", "", words)
+    if words in _YES or _ADULT.fullmatch(statement):
         return True
-    if match := _AGE.fullmatch(words):
+    if match := _AGE.fullmatch(statement):
         age = match[1]
         if age.isdigit():
             return int(age) >= 18
@@ -115,13 +129,16 @@ def _adult(words: str) -> bool | None:
 # Topic labels denote mentions only, not agreement, sentiment or medical facts.
 # The same evidence chooses the probe and tags the verbatim responses.
 _TOPICS = {
-    "pain": (r"pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
-    "fear": (r"bobangi|kobanga|nabangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
-    "trust": (r"confiance|mefiance|nate?yelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
-    "cost": (r"mbongo|ntalo|talo|prix|cout|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
-    "protection": (r"kobatela|ebatelaka|protection|protege", "Olobeli kobatela. Okanisi nini mpo na yango?"),
-    "side effects": (r"effets? (?:secondaires?|indesirables?)", "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
-    "health workers": (r"monganga|minganga|medecin|infirmiere?", "Olobeli minganga. Masolo nini oyokaka epai na bango?"),
+    "pain": (r"m?pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
+    "fear": (r"bobangi|kobanga|[nb]abangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
+    "trust": (r"confiance|mefiance|nat(?:e?y|i)elaka (?:\w+ ){0,8}motema",
+              "Mpo na yo, kotyela moto motema elimboli nini?"),
+    "cost": (r"mbongo|ntalo|talo|prix|coute?|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
+    "protection": (r"kobatela|ebatelaka|protection|proteger?", "Olobeli kobatela. Okanisi nini mpo na yango?"),
+    "side effects": (r"effets? (?:secondaires?|indesirables?)|(?:fievre|nzoto moto) sima ya mangwele",
+                     "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
+    "health workers": (r"monganga|minganga|medecins?|infirmiere?s?",
+                       "Olobeli minganga. Masolo nini oyokaka epai na bango?"),
 }
 
 
@@ -136,6 +153,14 @@ def _probe(words: str) -> str:
         return "Likambo te. Olingi koyeba nini na ntina na mangwele?"
     question = next((q for _, q in _mentions(words)), "Nini etindi yo okanisa bongo?")
     return question + " Soki olingi, yebisa ngai mingi lisusu."
+
+
+def _asks_for_advice(words: str) -> bool:
+    if re.search(r"\b(?:dois je|est ce que je dois|conseillez moi)\b", words):
+        return True
+    # 'Nasengeli' can also introduce a statement of responsibility.
+    return bool(re.search(r"\bnasengeli\b", words) and
+                re.search(r"\?|\b(?:nini|wapi|kozwa|komela)\b", words))
 
 
 class Interview:
@@ -213,7 +238,14 @@ class Interview:
         if not self._prompt:
             return self.start()  # Never accept an unsolicited yes before disclosure.
         command = words.rstrip("?").removesuffix(" s il vous plait").strip()
-        if not any(c.isalnum() for c in words) or command in _REPEAT:
+        # The recognizer can render an isolated 'Arrêtez' this way. Do not
+        # claim an explicit withdrawal, but don't retain the interview either.
+        if command == "amente":
+            self._consent = None
+            return self._finish("unconfirmed")
+        # 'Tolela' and 'je pas' may be mistranscribed skips. Clarify once
+        # rather than silently skipping a question or recording an answer.
+        if not any(c.isalnum() for c in words) or command in _REPEAT or command in {"tolela", "je pas"}:
             return self._repeat()
         if self.stage in ("consent", "age"):
             if command in _SKIP:
@@ -222,7 +254,7 @@ class Interview:
                 return self._repeat()
             return self._gate(words)
 
-        if re.search(r"\b(?:dois je|est ce que je dois|nasengeli|conseillez moi)\b", words):
+        if _asks_for_advice(words):
             return self._repeat("Nazali awa mpo na koyoka yo, mpo na kopesa toli ya monganga te. ")
 
         if command not in _SKIP:
