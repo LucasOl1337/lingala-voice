@@ -96,6 +96,12 @@ The dialogue can handle some French text, but the Lingala recognizer often mishe
 
 An ambiguous answer to either opening check gets one clarification. An unresolved check ends the interview rather than assuming agreement. Interrupting a disclosure also stops the interview without saving.
 
+## Pauses and interruptions
+
+The detector allows a 1.088 s pause before submitting a turn. If you resume a qualitative answer while the next reply is still being prepared, the program drops that draft and combines the continuation with your answer. Once playback starts, speaking cuts it off. This is not full echo cancellation.
+
+Keep each response within 80 seconds, including pauses. Longer answers are recognized in chunks of up to 20 seconds, which can split words. Exceeding the limit stops the interview without saving. If speech overlaps the final goodbye, only a short, clearly recognized courtesy such as *Matondi mingi* allows a completed call to be saved. A withdrawal or an unclear interruption discards it.
+
 ## Reading the output
 
 Open `call.wav` and `call.json` together. The WAV mixes both voices, including pauses and any overlap. The JSON uses milliseconds relative to the recording for turn boundaries. The transcript shows the recognizer's hypothesis for the participant and the **planned** text for the interviewer. An `interrupted: true` prompt was not played in full.
@@ -109,7 +115,7 @@ Open `call.wav` and `call.json` together. The WAV mixes both voices, including p
 
 These are application timings, not microphone-to-ear measurements. Detection uses 32 ms audio blocks. The timing excludes hardware buffers and cannot tell how long the detector took to recognize the onset of speech.
 
-In the [sample](sample/call.json), the participant starts speaking during the pain follow-up at 60.672 s. Output stops at 60.736 s, **64 ms** later. The remaining 6.601 s of the planned prompt never play. The six measured replies take 1.76 to 2.34 s on this run. These timings are examples, not latency guarantees.
+In the [sample](sample/call.json), the participant starts speaking during the pain follow-up at 62.816 s. Output stops at 62.880 s, **64 ms** later. The remaining 6.468 s of the planned prompt never play. The six measured replies take 1.92 to 2.69 s on this run. These timings are examples, not latency guarantees.
 
 ## Why this design
 
@@ -131,6 +137,6 @@ See [speech model notes](docs/speech.md) for pinned revisions, recording credits
 
 This is an engineering demonstration with synthetic speech. It does not establish accuracy for native speakers, regional varieties, noisy rooms or sustained French conversation. Recognition errors can affect even a yes/no decision. Before a study, have fluent Lingala speakers review the prompts and recordings, measure false accepts and refusals on representative audio, and arrange ethics review, secure storage and a deletion policy.
 
-The fictional demo retains the opening so you can inspect both consent and age checks. In `mic` and `wav` mode, the saved audio and transcript exclude those checks. The app buffers the call in memory and writes the two files only after a completed, consenting, eligible interview. Refusing, withdrawing or aborting leaves no new call files. The app does not delete WAVs that you supplied.
+The fictional demo retains the opening so you can inspect both consent and age checks. In `mic` and `wav` mode, the saved audio and transcript exclude those checks. The app buffers the call in memory and writes the two files only after a completed, consenting, eligible interview. Refusing, withdrawing or aborting leaves no new call files. The app does not delete WAVs that you supplied. Free speech after the age check may still include a person’s age or other identifying details.
 
 Use fictional answers. A voice recording can identify a person. Local files are not anonymized or encrypted by the application. Do not commit recordings or transcripts from real people.

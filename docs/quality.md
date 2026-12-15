@@ -24,6 +24,19 @@ The test now checks the exit code, the reason for stopping and the entire output
 | The respondent mentions trust | Count subject mentions, not opinions. Hearing a word associated with trust does not establish that a person supports vaccination. |
 | Short control words are misheard | Test longer spoken commands and document them. Short French imperatives can fail even in quiet synthetic speech. |
 
+## Version 1.1.0 results
+
+- **52/52 tests** in Docker with the speech checkpoints enabled and networking disabled. The [seven real-time WAV calls](acceptance.md) passed **7/7**, including both cases that saved records in error on 1.0.0. All six negative calls left empty output directories.
+- **15/15 additional dialogue cases** passed on a second set of handwritten cases covering mixed-language age corrections, objections to recording, and opinions about vaccination. This is a regression set, not a statistical estimate.
+- A separate virtual PortAudio check on the turn-taking fix preserved a participant answer across 900 ms of silence. A subsequent interruption stopped playback 64 ms after detection. This used a private audio device, not a physical headset.
+- The shipped [sample](../sample/call.json) has four answers, six latency measurements and a follow-up interrupted at 62.880 s. The verifier compares the actual waveform with the participant audio.
+
+### Why the raw review scripts are not all green
+
+The original Opus reproducer went from 1/12 to 10/12. Two expectations were rejected: retaining consent/age recordings and saving on a supposed thank-you for which the stub supplied no recognized courtesy. Separate checks used actual speech recognition on a thank-you and a withdrawal during the goodbye. Only the thank-you allowed saving.
+
+The first Neon script went from 0/18 to 14/18. Two checks expect *Te, tosukisa* to save the call. A third expects approval from *ye nandimi*, an ambiguous transcription. The last assumes that short spoken commands always transcribe correctly. In the rerun, *Toleka*, *Oui, j’accepte*, *Je passe* and *Arrêtez* still produced unreliable hypotheses. The application does not silently turn those unclear words into consent. Use the [longer spoken controls](../README.md#spoken-controls) or Ctrl+C.
+
 ## Limits of the evidence
 
 The audio tests use fictional, synthetic speech and local CPU inference. They are not a measure of accuracy, safety or linguistic quality for human speakers. There is no claim of exhaustive phrase coverage. A recognizer can drop a negation, an age or a stop request. The policy depends on the resulting text. A response after the initial checks may itself contain identifying information. Files supplied by the operator are never erased by the program.
