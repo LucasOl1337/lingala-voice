@@ -33,6 +33,38 @@ The interviewer explains participation and local recording, asks for verbal cons
 
 The first open question is **“Soki oyoki liloba mangwele, okanisaka nini?”** (What comes to mind when you hear the word vaccines?). Listen for the follow-up. If the participant mentions *pasi* (pain), the interviewer asks what brought that to mind. After the follow-up it asks about trusted information sources, invites a final thought and thanks the participant.
 
+## Verify the run
+
+The unit suite works without speech weights. The second command uses only the Python standard library and checks the actual demo files, including the interruption.
+
+```sh
+docker run --rm --network=none lingala-voice:local python -m unittest discover -s tests
+python3 tools/check_demo.py out
+```
+
+## Try your own audio
+
+**Live microphone.** Use host Python so you do not need to grant a container access to your sound hardware. Install [uv](https://docs.astral.sh/uv/), PortAudio, libsndfile and libgomp (Debian packages `libportaudio2`, `libsndfile1` and `libgomp1`). Then reuse the weights from the Docker setup:
+
+```sh
+uv venv --python 3.11
+uv pip install --torch-backend cpu -r requirements.lock
+HF_HOME="$PWD/models" .venv/bin/python -m lingala mic --out out-mic
+```
+
+Use a quiet room and a headset. The default input and output devices must support 16 kHz mono. There is no acoustic echo cancellation. Let the interviewer finish both opening checks. Try interrupting partway through a follow-up. Press Ctrl+C to abort without saving.
+
+**WAV input.** Prepare one answer per file, in order (16 kHz mono, signed 16-bit PCM). For instance, to test a refusal, put a spoken refusal in `inputs/no.wav` and run:
+
+```sh
+mkdir -p out-refusal
+docker run --rm --network=none --user "$(id -u):$(id -g)" \
+  -v "$PWD/models:/models:ro" -v "$PWD/inputs:/inputs:ro" -v "$PWD/out-refusal:/out" \
+  lingala-voice:local python -m lingala wav --out /out /inputs/no.wav
+```
+
+Expect a closed interview and no call files. To supply a whole conversation, replace the last argument with the ordered paths to the answers, starting with consent and age.
+
 ## Reading the output
 
 Open `call.wav` and `call.json` together. The WAV mixes both voices, including pauses and any overlap. The JSON uses milliseconds relative to the recording for turn boundaries. The transcript shows the recognizer's hypothesis for the participant and the **planned** text for the interviewer. An `interrupted: true` prompt was not played in full.
