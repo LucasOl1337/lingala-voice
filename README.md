@@ -4,6 +4,29 @@ A local Python and Pipecat interviewer asks how people think about vaccines. The
 
 [Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.0.0) · [Read the sample call](sample/call.json)
 
+## Run the demo
+
+Use Linux x86-64 with Docker and a CPU. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
+
+```sh
+git clone https://github.com/LucasOl1337/lingala-voice.git
+cd lingala-voice
+mkdir -p models out
+docker build -t lingala-voice:local .
+docker run --rm --user "$(id -u):$(id -g)" \
+  -v "$PWD/models:/models" lingala-voice:local python -m lingala.speech
+```
+
+Run a real-time conversation with a synthetic participant. The demo feeds **audio**, not answer text, into the recognizer. The fourth reply starts before the interviewer has finished the follow-up. That overlap is scheduled, but the microphone path's voice detector must actually stop playback.
+
+```sh
+docker run --rm --network=none --user "$(id -u):$(id -g)" \
+  -v "$PWD/models:/models:ro" -v "$PWD/out:/out" \
+  lingala-voice:local python -m lingala demo --out /out
+```
+
+Play `out/call.wav` locally and inspect `out/call.json`. Use a fresh output directory for the next run. The program will not overwrite an existing call.
+
 ## What to listen for
 
 The interviewer explains participation and local recording, asks for verbal consent, then asks **“Osili kokokisa mbula zomi na mwambe?”** (Have you turned 18?). It asks about vaccines only after two separate affirmative answers. Age is self-reported, not verified against an identity document.
