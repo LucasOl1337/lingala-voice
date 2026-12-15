@@ -4,6 +4,7 @@ import asyncio
 import json
 import wave
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from pathlib import Path
 from time import monotonic
 
@@ -120,8 +121,8 @@ async def call(speech, mode: str, files: list[bytes] | None, out: Path) -> bool:
     def send(turn):
         loop.call_soon_threadsafe(turns.put_nowait, turn)
 
-    async with voice_pipeline(speech, interview) as ask:
-        greeting = await ask()
+    async with voice_pipeline(speech) as ask:
+        greeting = await ask(interview)
         device = Duplex(greeting, send, demo=demo)
         print('Starting local duplex audio at 16 kHz.', flush=True)
         if demo:
@@ -132,14 +133,29 @@ async def call(speech, mode: str, files: list[bytes] | None, out: Path) -> bool:
                     turn = await turns.get()
                 if turn is None:
                     break
-                if demo and device.transcript[-1]['interrupted']:
+                if demo and not turn.continuation and device.transcript[-1]['interrupted']:
                     event = device.interruptions[-1]
                     print(f"Barge-in at {event['cut_ms']} ms: discarded {event['discarded_ms']} ms of playback.", flush=True)
-                reply = await ask(turn.pcm)
+                # Only a new prompt means the previous draft actually played.
+                # Re-evaluate continuations from the same question, transcribing
+                # only new audio. Never undo a refusal or lose an unknown part.
+                if turn.continuation:
+                    if (reply.done and not reply.approved) or not any(c.isalnum() for c in reply.heard):
+                        device.finish('unconfirmed continuation')
+                        break
+                    prefix = reply.heard
+                else:
+                    question = interview
+                    prefix = None
+                interview = deepcopy(question)
+                reply = await ask(interview, turn.pcm, prefix=prefix)
+                if reply.unsafe:
+                    device.finish('unconfirmed fragment')
+                    break
                 if demo:
                     print('Participant (ASR):', reply.heard, flush=True)
                     print('Agent:', reply.text, flush=True)
-                device.replies.put(reply)
+                device.replies.put((turn, reply))
 
     result = interview.result()
     if device.stopped != 'finished' or result['status'] != 'completed' or not approved(result):

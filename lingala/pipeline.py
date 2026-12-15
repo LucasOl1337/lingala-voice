@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from copy import deepcopy
 from dataclasses import dataclass, field
 from time import monotonic
 
@@ -36,12 +37,13 @@ def segments(pcm: bytes):
         pcm = pcm[cut:]
     yield pcm
 
-def recognize(speech, pcm):
-    parts = [speech.transcribe(chunk) for chunk in segments(pcm)]
-    # Never interpret a partial gate or answer as a complete statement.
-    if any(not any(c.isalnum() for c in part) for part in parts):
-        return ""
-    return " ".join(parts)
+def unsafe_fragment(interview, text):
+    """A refusal or undecoded fragment must not disappear when joining text."""
+    if not any(c.isalnum() for c in text):
+        return True
+    check = deepcopy(interview)
+    check.respond(text)
+    return check.done and not approved(check.result())
 
 
 class OpenInterview(DataFrame):
@@ -57,6 +59,7 @@ class Reply:
     pcm: bytes = b""
     heard: str = ""
     timings: dict = field(default_factory=dict)
+    unsafe: bool = False
 
 
 def approved(result: dict) -> bool:
@@ -72,36 +75,42 @@ class Recognize(FrameProcessor):
         super().__init__()
         self.speech = speech
 
+    def transcribe(self, pcm):
+        return [self.speech.transcribe(chunk) for chunk in segments(pcm)]
+
     async def process_frame(self, frame, direction):
         await super().process_frame(frame, direction)
         if isinstance(frame, InputAudioRawFrame):
             start = monotonic()
-            text = await asyncio.to_thread(recognize, self.speech, frame.audio)
-            frame = TranscriptionFrame(text, "participant", "", finalized=True)
-            frame.metadata["asr"] = elapsed_ms(start)
+            parts = await asyncio.to_thread(self.transcribe, frame.audio)
+            metadata = frame.metadata
+            frame = TranscriptionFrame(" ".join(parts), "participant", "", finalized=True)
+            frame.metadata.update(metadata, asr=elapsed_ms(start), parts=parts)
         await self.push_frame(frame, direction)
 
 
 class Interviewer(FrameProcessor):
-    def __init__(self, interview):
-        super().__init__()
-        self.interview = interview
-
     async def process_frame(self, frame, direction):
         await super().process_frame(frame, direction)
         if isinstance(frame, (TranscriptionFrame, OpenInterview)):
             start = monotonic()
+            interview = frame.metadata['interview']
+            unsafe = False
             if isinstance(frame, TranscriptionFrame):
-                text = self.interview.respond(frame.text)
-                heard = frame.text
+                prefix = frame.metadata['prefix']
+                parts = frame.metadata['parts']
+                if prefix is not None or len(parts) > 1:
+                    unsafe = any(unsafe_fragment(interview, part) for part in parts)
+                heard = frame.text if prefix is None else f'{prefix} {frame.text}'
+                text = interview.respond(heard)
                 timings = {"asr": frame.metadata["asr"], "dialogue": elapsed_ms(start)}
             else:
-                text = self.interview.start()
+                text = interview.start()
                 heard, timings = "", {}
             frame = TextFrame(text)
             frame.metadata["reply"] = Reply(
-                text, self.interview.stage, self.interview.done,
-                approved(self.interview.result()), heard=heard, timings=timings,
+                text, interview.stage, interview.done, approved(interview.result()),
+                heard=heard, timings=timings, unsafe=unsafe,
             )
         await self.push_frame(frame, direction)
 
@@ -141,10 +150,10 @@ class Playback(FrameProcessor):
 
 
 @asynccontextmanager
-async def voice_pipeline(speech, interview):
+async def voice_pipeline(speech):
     output = asyncio.Queue()
     pipeline = Pipeline([
-        Recognize(speech), Interviewer(interview), Synthesize(speech), Playback(output),
+        Recognize(speech), Interviewer(), Synthesize(speech), Playback(output),
     ])
     worker = PipelineWorker(
         pipeline, params=PipelineParams(audio_in_sample_rate=RATE, audio_out_sample_rate=RATE),
@@ -155,8 +164,9 @@ async def voice_pipeline(speech, interview):
     async def on_error(worker, frame):
         output.put_nowait(None)
 
-    async def ask(pcm: bytes | None = None) -> Reply:
+    async def ask(interview, pcm: bytes | None = None, *, prefix=None) -> Reply:
         frame = OpenInterview() if pcm is None else InputAudioRawFrame(pcm, RATE, 1)
+        frame.metadata.update(interview=interview, prefix=prefix)
         await worker.queue_frame(frame)
         async with asyncio.timeout(90):
             reply = await output.get()
