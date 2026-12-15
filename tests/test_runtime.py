@@ -121,7 +121,7 @@ class DuplexTests(unittest.TestCase):
         self.assertEqual(mix(loud, loud), loud)
 
     def test_limit_excludes_pre_roll_and_final_silence(self):
-        for count in (1391, MAX_BLOCKS - 1, MAX_BLOCKS, MAX_BLOCKS + 1):
+        for count in (1391, 2200, MAX_BLOCKS - 1, MAX_BLOCKS, MAX_BLOCKS + 1):
             with self.subTest(blocks=count):
                 turns = []
                 prompt = Reply('question', 'probe', False, True, BOT)
