@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir uv==0.13.10 && \
     uv pip check --system
 
 FROM dependencies
+ENV NUMBA_CACHE_DIR=/tmp/numba XDG_CACHE_HOME=/tmp/cache \
+    HF_HUB_DISABLE_TELEMETRY=1 ORT_DISABLE_TELEMETRY=1 DO_NOT_TRACK=1
 # .dockerignore allowlists only Python sources, dependency files and demo audio.
 COPY . .
 USER 65532:65532
