@@ -167,13 +167,14 @@ _GREETING = {
 }
 _REPEAT = {'pt': 'Pode repetir, por favor?', 'en': 'Could you repeat that, please?'}
 _GOODBYE = {'pt': 'Tudo bem. Até logo!', 'en': 'All right. Goodbye!'}
+# Match whole utterances only. Negations and discussions of stopping aren't commands.
 _STOP = {
-    'pt': r'(?:por favor )?(?:(?:quero|pode|vamos|gostaria de) )?'
+    'pt': r'(?:por favor )?(?:(?:eu )?(?:quero|preciso|gostaria de) |pode |vamos )?'
           r'(?:parar|pare|para|encerrar|encerre|terminar|termine|finalizar|finalize)'
-          r'(?: (?:a conversa|o chat|o teste|de conversar))?(?: por favor)?',
-    'en': r'(?:please )?(?:(?:i want to|i need to|can we|can you|let s) )?'
+          r'(?: (?:a conversa|o chat|o teste|de conversar))?(?: agora)?(?: por favor)?',
+    'en': r'(?:please )?(?:(?:i want to|i need to|i (?:would|d) like to|can we|can you|let s) )?'
           r'(?:stop|end|quit|finish)(?: (?:the |this |our )?(?:conversation|chat|test|talking))?'
-          r'(?: please)?',
+          r'(?: now)?(?: please)?',
 }
 
 
