@@ -77,6 +77,10 @@ class Config:
 
 def configure(message, options):
     data = _control(message)
+    # Old pages asked permission to send microphone audio to ElevenLabs, not Google.
+    if data.get('lang') == 'ln' and data.get('voice') == 'elevenlabs':
+        if data.pop('audioTo', None) != 'gemini':
+            raise InvalidTurn
     if data.keys() - {'stream'} != {'lang', 'voice', 'brain', 'cloud'}:
         raise InvalidTurn
     config = Config(**data)

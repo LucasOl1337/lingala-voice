@@ -92,7 +92,9 @@ def _setup(lang):
 
 
 class _Relay:
-    def __init__(self, ws, deadline):
+    def __init__(self, ws, deadline, synthesize):
+        self.synthesize = synthesize
+        self.reading = None
         self.ws = ws
         self.deadline = deadline
         self.gemini = None
@@ -150,7 +152,27 @@ class _Relay:
             self.pause = _Pause()
             self.playing = True
         self._activity()
-        await self.ws.send_bytes(pcm)
+        if self.synthesize is None:
+            await self.ws.send_bytes(pcm)
+
+    async def _read(self, turn):
+        if not self.has_input or not turn['prompt']:
+            raise ValueError
+        async for pcm in self.synthesize(self.client, turn['prompt']):
+            await self.ws.send_bytes(pcm)
+        await self.ws.send_json(turn)
+
+    async def _stop_reading(self):
+        # Gemini may already have completed its turn when the user interrupts
+        # ElevenLabs. Stop that HTTP stream before delivering new captions.
+        if self.reading is not None:
+            reading, self.reading = self.reading, None
+            if reading.cancel():
+                with suppress(asyncio.CancelledError):
+                    await reading
+                await self.ws.send_json({'event': 'interrupted'})
+            else:
+                await reading
 
     async def _content(self, content):
         # https://ai.google.dev/api/live#BidiGenerateContentServerContent
@@ -170,6 +192,7 @@ class _Relay:
             await self.ws.send_json({'event': 'interrupted'})
         text = content.get('inputTranscription', {}).get('text', '')
         if text:
+            await self._stop_reading()
             self._activity()
             if self.heard.endswith(' '):
                 text = text.lstrip()
@@ -183,8 +206,12 @@ class _Relay:
                     await self._audio(part['inlineData'])
         if content.get('turnComplete'):
             if not self.interrupted:
-                await self.ws.send_json({'event': 'turn', 'heard': self.heard.strip(),
-                                         'prompt': self.prompt.strip()})
+                turn = {'event': 'turn', 'heard': self.heard.strip(), 'prompt': self.prompt.strip()}
+                if self.synthesize is None:
+                    await self.ws.send_json(turn)
+                else:
+                    await self._stop_reading()
+                    self.reading = self.tasks.create_task(self._read(turn))
                 self.heard = self.prompt = ''
             self.playing = self.interrupted = False
             self.count += 1
@@ -192,9 +219,11 @@ class _Relay:
     async def download(self, lang, key):
         trace = aiohttp.TraceConfig()
         trace.on_request_redirect.append(_no_redirect)
-        async with aiohttp.ClientSession(trace_configs=[trace]) as client:
+        async with aiohttp.ClientSession(trace_configs=[trace], cookie_jar=aiohttp.DummyCookieJar()) as client:
+            self.client = client
             async with client.ws_connect(URL, headers={'x-goog-api-key': key},
-                                         timeout=aiohttp.ClientWSTimeout(ws_close=1)) as gemini:
+                                         timeout=aiohttp.ClientWSTimeout(ws_close=1)) as gemini, asyncio.TaskGroup() as tasks:
+                self.tasks = tasks
                 await gemini.send_json(_setup(lang))
                 handshake = await _receive(gemini)
                 if not isinstance(handshake.get('setupComplete'), dict):
@@ -209,12 +238,13 @@ class _Relay:
                     elif 'voiceActivity' in data:
                         if data['voiceActivity'].get('type') == 'ACTIVITY_START':
                             self._activity()
+                            await self._stop_reading()
                             await self.ws.send_json({'event': 'speech'})
                     elif not ('usageMetadata' in data or 'sessionResumptionUpdate' in data):
                         raise ValueError
 
 
-async def run(ws, lang):
+async def run(ws, lang, *, synthesize=None):
     """Close both sockets on timeout, either disconnect or the last response."""
     error = None
     try:
@@ -224,7 +254,7 @@ async def run(ws, lang):
         if os.environ.get('LIVE_CLOUD') != '1' or not key:
             raise ValueError
         async with asyncio.timeout(SESSION_SECONDS), asyncio.timeout(SETUP_SECONDS) as deadline:
-            relay = _Relay(ws, deadline)
+            relay = _Relay(ws, deadline, synthesize)
             # Also watch for disconnects during connection and setup.
             tasks = (asyncio.create_task(relay.upload()),
                      asyncio.create_task(relay.download(lang, key)))

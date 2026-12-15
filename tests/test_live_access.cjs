@@ -9,7 +9,7 @@ const { JSDOM } = require('jsdom');
 const origin = 'https://lingala.symbiose.si';
 const native = 'gemini-live', eleven = 'elevenlabs';
 const local = { languages: ['ln', 'pt', 'en'], voices: ['local'], brains: ['rules'] };
-const access = authorized => ({ streams: [native, eleven], streamLanguages: ['pt', 'en', 'ln'], authorized });
+const access = authorized => ({ streams: [native, eleven], streamLanguages: ['pt', 'en', 'ln'], lingalaInput: 'gemini', authorized });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const file = name => readFileSync(resolve(__dirname, '../web', name), 'utf8');
 const response = (data, status = 200) => ({ ok: status === 200, status, json: async () => data });
@@ -137,6 +137,17 @@ test('Servidor antigo não aceita LN na nuvem mesmo com acesso liberado', async 
   assert(!$('cloud').disabled);
 });
 
+test('LN com ElevenLabs bloqueia o microfone se o servidor ainda usa a entrada anterior', async t => {
+  const old = access(true);
+  delete old.lingalaInput;
+  const { $, select } = await page(t, { get: response(old) });
+  select('lang', 'ln');
+  select('voice', eleven);
+  assert($('start').disabled && $('cloud').disabled);
+  select('voice', native);
+  assert(!$('cloud').disabled);
+});
+
 test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por escolha', async t => {
   const pending = Promise.withResolvers();
   const { $, select, start } = await page(t, { get: response(access(true)), options: pending.promise });
@@ -144,7 +155,7 @@ test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por esc
   select('lang', 'ln');
   assert.equal($('voice').value, native);
   assert.equal($('brain').value, native);
-  assert.match($('availability').textContent, /Gemini Live em lingala é experimental.*Google não lista.*ElevenLabs com Gemini/);
+  assert.match($('availability').textContent, /Gemini Live em lingala é experimental.*Google não lista/);
   assert.equal($('privacy').textContent, 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar.');
   assert($('start').disabled && !$('authorization').hidden);
   $('cloud').click();
@@ -156,12 +167,12 @@ test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por esc
   $('cloud').click();
   select('voice', eleven);
   assert.equal($('brain').value, 'gemini');
-  assert.equal($('availability').textContent, '');
-  assert.equal($('privacy').textContent, 'A ElevenLabs recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
-    'O Google (Gemini) e a ElevenLabs recebem texto.');
+  assert.match($('availability').textContent, /Gemini Live ouve.*ElevenLabs lê/);
+  assert.equal($('privacy').textContent, 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
+    'A ElevenLabs recebe apenas o texto da resposta.');
   assert($('start').disabled && !$('authorization').hidden);
   $('cloud').click();
-  await start('/live/cloud', { lang: 'ln', voice: eleven, brain: 'gemini', cloud: true, stream: true });
+  await start('/live/cloud', { lang: 'ln', voice: eleven, brain: 'gemini', cloud: true, stream: true, audioTo: 'gemini' });
 });
 
 test('Acesso já autorizado ainda exige aceite e não habilita pares inválidos', async t => {

@@ -29,7 +29,8 @@ O teste automático sempre usa lingala e regras locais, mesmo com uma IA selecio
 | Entrevista em português ou inglês | Local | Whisper small reconhece a voz. Regras verificam participação e idade e escolhem a pergunta. Piper fala a resposta. |
 | Entrevista em português ou inglês (só na instância privada) | ElevenLabs | A ElevenLabs transcreve o áudio e sintetiza o texto das perguntas. As regras continuam no app. |
 | Livre por turnos com Gemini ou Grok (só na instância privada) | Local ou ElevenLabs | O modelo recebe a transcrição e um histórico curto de texto. A opção de voz define quem transcreve o áudio e lê as respostas. |
-| Gemini em modo contínuo | ElevenLabs | A ElevenLabs recebe o áudio contínuo para transcrever e o texto da resposta para sintetizar. O Gemini recebe a conversa em texto, não o áudio do microfone. |
+| Gemini Live em lingala (experimental) | ElevenLabs | O Google recebe áudio contínuo e gera a resposta. A ElevenLabs recebe só o texto da resposta e o sintetiza com Eleven v3. A voz do Google não é reproduzida. |
+| Gemini em modo contínuo em português ou inglês | ElevenLabs | A ElevenLabs recebe o áudio contínuo para transcrever e o texto da resposta para sintetizar. O Gemini recebe a conversa em texto, não o áudio do microfone. |
 | Gemini Live | Gemini Live | O Google recebe o áudio e devolve a resposta em áudio. Não passa pelo reconhecimento local nem pela ElevenLabs. |
 
 As sessões web ficam em memória e o aplicativo não cria arquivos de entrevista. Serviços externos seguem as próprias políticas de uso e retenção e podem consumir cota ou gerar custo. Uma assinatura do aplicativo do fornecedor não garante acesso à API. Não há troca automática de provedor em caso de erro.
@@ -50,10 +51,10 @@ Com autorização explícita para a sessão, envie uma destas configurações co
 ```
 
 ```json
-{"lang":"ln","voice":"elevenlabs","brain":"gemini","cloud":true,"stream":true}
+{"lang":"ln","voice":"elevenlabs","brain":"gemini","cloud":true,"stream":true,"audioTo":"gemini"}
 ```
 
-No site, os dois exemplos aceitam `ln`, `pt` ou `en`. Na instância privada em loopback, a voz contínua continua limitada a `pt` e `en`. O servidor confere a disponibilidade de novo. Se o par não estiver mais disponível, responde `unavailable` e fecha a conexão, sem trocar de provedor ou passar para turnos. Combinações inválidas ou valores como `stream: false` e `cloud: 1` geram `invalid`.
+Em lingala com voz ElevenLabs, exija `lingalaInput: "gemini"` em `/live/access` e inclua `audioTo: "gemini"` depois de autorizar o envio do áudio ao Google. Omita esse campo em todos os outros casos, inclusive em `pt` e `en`. Na instância privada em loopback, a voz contínua continua limitada a `pt` e `en`. O servidor confere a disponibilidade de novo. Se o par não estiver mais disponível, responde `unavailable` e fecha a conexão, sem trocar de provedor ou passar para turnos. Combinações inválidas ou valores como `stream: false` e `cloud: 1` geram `invalid`.
 
 ### Com `stream: true`
 

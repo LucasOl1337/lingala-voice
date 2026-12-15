@@ -37,6 +37,7 @@ function selected() {
   // Servidores anteriores só aceitam os quatro campos originais.
   if ((site || (privateHost && Array.isArray(options?.streams) && options.streams.includes(config.voice))) &&
       config.voice !== 'local' && pairs[config.voice] === config.brain) config.stream = true;
+  if (site && config.lang === 'ln' && config.voice === 'elevenlabs') config.audioTo = 'gemini';
   return config;
 }
 
@@ -49,6 +50,7 @@ export function selection(auto) {
 
 function unlocked(voice) {
   const available = access?.streamLanguages ?? ['pt', 'en'];
+  if (lang.value === 'ln' && voice === 'elevenlabs' && access?.lingalaInput !== 'gemini') return false;
   return access?.authorized === true && access.streams.includes(voice) &&
     Array.isArray(available) && available.includes(lang.value);
 }
@@ -156,13 +158,18 @@ function updateMenus(event) {
     availability = 'Nuvem desativada aqui.';
   else if (!site && config.lang === 'ln') availability = 'Lingala usa só voz local e entrevista com regras.';
   else if (site && config.lang === 'ln' && config.voice === native)
-    availability = 'Gemini Live em lingala é experimental. O Google não lista esse idioma. Alternativa: ElevenLabs com Gemini.';
+    availability = 'Gemini Live em lingala é experimental. O Google não lista esse idioma. As legendas podem ter erros.';
+  else if (site && config.audioTo === 'gemini')
+    availability = 'O Gemini Live ouve e responde em lingala (experimental). A ElevenLabs lê a resposta.';
   else if (options && !pair('local', 'rules')) availability = 'Sem voz local neste idioma.';
   el('availability').textContent = availability;
   const purpose = config.brain === 'rules' ? 'Entrevista sobre vacinas.' : 'Conversa livre.';
   el('purpose').textContent = config.stream ? 'Conversa livre. Você fala primeiro.' : `${purpose} Até 20 s por fala.`;
   let privacy = 'O servidor do aplicativo processa o áudio em memória, sem enviar a terceiros.';
-  if (config.stream) {
+  if (config.audioTo === 'gemini') {
+    privacy = 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
+      'A ElevenLabs recebe apenas o texto da resposta.';
+  } else if (config.stream) {
     const recipient = config.voice === native ? 'O Google (Gemini Live)' : 'A ElevenLabs';
     privacy = `${recipient} recebe áudio contínuo, inclusive nas pausas, até você encerrar.`;
     if (config.voice === 'elevenlabs') privacy += ' O Google (Gemini) e a ElevenLabs recebem texto.';

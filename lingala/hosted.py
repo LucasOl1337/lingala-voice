@@ -86,7 +86,7 @@ def create_app(access_sha256):
             token = ''
 
         response = web.json_response(dict(streams=OPTIONS['streams'], streamLanguages=STREAM_LANGUAGES,
-                                          authorized=valid(token)),
+                                          lingalaInput='gemini', authorized=valid(token)),
                                      headers={'Cache-Control': 'no-store'})
         if request.method != 'GET':
             # The trailing slash excludes the legacy /live and /ws sockets.
