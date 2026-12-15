@@ -1,4 +1,4 @@
-"""Live speech sessions. The browser detects silence and stops playback on barge-in."""
+"""Live speech sessions with turn-based audio or explicitly negotiated streaming."""
 
 from dataclasses import dataclass
 from importlib import import_module
@@ -14,6 +14,7 @@ SESSION_SECONDS = 600
 MAX_CLOUD_TURNS = 12
 HISTORY_PAIRS = 4
 NATIVE = 'gemini-live'
+STREAM_BRAINS = {NATIVE: NATIVE, 'elevenlabs': 'gemini'}
 
 
 class InvalidTurn(Exception):
@@ -71,11 +72,12 @@ class Config:
     voice: str
     brain: str
     cloud: bool
+    stream: bool = False
 
 
 def configure(message, options):
     data = _control(message)
-    if data.keys() != {'lang', 'voice', 'brain', 'cloud'}:
+    if data.keys() - {'stream'} != {'lang', 'voice', 'brain', 'cloud'}:
         raise InvalidTurn
     config = Config(**data)
     lang, voice, brain = config.lang, config.voice, config.brain
@@ -83,10 +85,12 @@ def configure(message, options):
             or brain not in ('rules', 'gemini', 'grok', NATIVE)
             or (voice == NATIVE) != (brain == NATIVE)
             or config.cloud is not (voice != 'local' or brain != 'rules')
-            or (lang == 'ln' and config.cloud)):
+            or (lang == 'ln' and config.cloud)
+            or ('stream' in data and (config.stream is not True or STREAM_BRAINS.get(voice) != brain))):
         raise InvalidTurn
     if (lang not in options['languages'] or voice not in options['voices']
             or brain not in options['brains']
+            or (config.stream and voice not in options.get('streams', ()))
             or (voice == 'local' and lang not in options.get('localLanguages', options['languages']))):
         raise Unavailable
     return config
@@ -126,6 +130,7 @@ class Bridge:
         self.dialogue = _optional('live_dialogue')
         self.cloud = _optional('live_cloud')
         self.native = _optional('native_live')
+        self.relays = {NATIVE: _optional('duplex'), 'elevenlabs': _optional('eleven_live')}
         speech = _optional('live_speech')
         try:
             self.local_class = speech.LocalSpeech if speech and speech.available() else None
@@ -154,6 +159,11 @@ class Bridge:
         if gemini and self.native:
             options['voices'].append(NATIVE)
             options['brains'].append(NATIVE)
+        streams = [voice for voice, brain in STREAM_BRAINS.items()
+                   if voice in options['voices'] and brain in options['brains']
+                   and callable(getattr(self.relays[voice], 'run', None))]
+        if streams:
+            options['streams'] = streams
         if (self.dialogue and self.local_class) or len(options['voices']) > 1:
             options['languages'].extend(('pt', 'en'))
             if not (self.dialogue and self.local_class):
