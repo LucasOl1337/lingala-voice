@@ -123,8 +123,24 @@ class TestDialogue(unittest.TestCase):
                 self.assertIsNot(call.result()["eligible"], True)
                 self.assert_closed_without_data(call)
 
+    def test_restate_age_once_without_answering_the_perception_question(self):
+        for age in ("Nazali na mbula ntuku misato na mitano", "J'ai trente-cinq ans", "Oui, j'ai 19 ans"):
+            with self.subTest(age=age):
+                call = interview("Nandimi", age, age)
+                self.assertEqual(call.stage, "perception")
+                self.assertIs(call.result()["eligible"], True)
+                self.assert_closed_without_data(interview("Nandimi", age, age, age))
+                opinion = age + " et je pense à la protection de mes enfants"
+                for text in (opinion, age, "maman", "matondi"):
+                    call.respond(text)
+                self.assertEqual(call.result()["answers"]["perception"], opinion)
+                self.assertEqual(call.result()["answers"]["probe"], age)
+        for text in ("Oui", "18", "Mon enfant a 19 ans"):
+            self.assertEqual(interview("Oui", "Oui", text).stage, "probe")
+
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
+                     "Mbula zomi na motoba", "Oui, seize ans", "zomi na misato", "Oui, j'ai encore 17 ans",
                      "Nazali na mbula zomi na nsambo", "Nakokisi mbula 18 te", "Je suis mineure"):
             with self.subTest(text=text):
                 call = interview("Nandimi", text)
@@ -140,7 +156,11 @@ class TestDialogue(unittest.TestCase):
             "Nazali na mbula zomi na minei", "Nazali na mbula 18 te",
             "En fait, je n'ai pas dix-huit ans", "J'ai pas encore 18 ans", "J'ai que 17 ans",
             "J'ai quatorze ans", "En fait, j'ai quinze ans", "Je n'ai que onze ans",
-            "J'ai 35 ans, pardon, j'ai dix-sept ans",
+            "J'ai 35 ans, pardon, j'ai dix-sept ans", "En fait, je suis encore mineur",
+            "Pardon, naza na 16 ans", "Nakokisi naino 18 ans te", "Je n'ai même pas 18 ans",
+            "Limbisa, nazali kaka na mbula zomi na motoba", "Naza na kaka quinze ans",
+            "Je n'ai même pas encore dix-huit ans", "Nazali na mbula dix-sept",
+            "J'ai seulement zomi na minei ans", "Je suis toujours mineure",
         )
         for text in corrections:
             for turns in ([], ["oui", "pasi"], ["oui", "pasi", "nadimi", "monganga"]):
@@ -151,7 +171,9 @@ class TestDialogue(unittest.TestCase):
                     self.assert_closed_without_data(call)
 
     def test_other_peoples_ages_do_not_end_the_interview(self):
-        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano"):
+        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano",
+                     "J'ai un enfant de 16 ans", "Naza na mwana ya mbula zomi na minei",
+                     "Mon fils est encore mineur", "J'ai dix-neuf ans et ma sœur a 14 ans"):
             with self.subTest(text=text):
                 call = interview("Nandimi", "oui", text)
                 self.assertEqual(call.stage, "probe")
