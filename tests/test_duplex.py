@@ -173,8 +173,9 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         await self.expect(event='turn', heard='Wait!', prompt='New')
 
     async def test_hybrid_preserves_every_frame_and_reopens_after_confirmed_pause(self):
+        self.enterContext(patch.object(duplex, 'BURST_SECONDS', 2))
         await self.connect()
-        for pcm in [tone(160), tone(600)] * 10 + [SILENCE] * 10 + [tone(120)] + [SILENCE] * 13:
+        for pcm in [tone(160), tone(600)] * 25 + [tone(12)] * 10 + [SILENCE] * 13:
             await self.upload(pcm)
         hint = json.loads(await asyncio.wait_for(self.frames.get(), 2))
         self.assertEqual(hint, {'realtimeInput': {'audioStreamEnd': True}})
@@ -184,7 +185,8 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         await self.upstream_closed()
 
     async def test_hybrid_defers_click_hum_and_noise_to_gemini(self):
-        for segment in ([tone(5000)], [tone(500)] * 25, [tone(120), tone(700)] * 8):
+        for segment in ([tone(5000)], [tone(500)] * 55, [tone(120), tone(700)] * 18,
+                        [tone(120), tone(700)] * 25 + [SILENCE] * 10 + [tone(120), tone(700)] * 10):
             pause = duplex._Pause()
             self.assertFalse(any(pause.detected(pcm) for pcm in segment + [SILENCE] * 20))
         pause = duplex._Pause()

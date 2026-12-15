@@ -29,17 +29,25 @@ class _Pause:
     def detected(self, pcm):
         samples = struct.unpack('<320h', pcm)
         power = sum(x * x for x in samples) / len(samples)
+        # Require a ~40 dB drop for quiet voices too. Avoid counting quiet
+        # consonants as silence, especially at the end of a sentence.
+        floor = max(4 ** 2, min(32 ** 2, max(self.levels, default=0) / 10000))
+        if power <= floor:
+            self.quiet += 1
+        else:
+            # After a hesitation require fresh evidence, rather than treating
+            # an isolated word as the endpoint of the entire conversation.
+            if self.quiet >= 7:
+                self.levels.clear()
+            self.quiet = 0
         self.levels.append(power)
-        # Only near silence (about -60 dBFS) for 260 ms. In noise, short
-        # hesitations and uncertain tails, leave the endpoint to Gemini.
-        self.quiet = self.quiet + 1 if power <= 32 ** 2 else 0
         if self.quiet != 13:
             return False
-        active = sorted(p for p in self.levels if p >= 96 ** 2)
+        active = sorted(p for p in self.levels if p >= 64 ** 2)
         self.levels.clear()
-        # At least 400 ms of activity, with 6 dB of modulation even after
+        # At least 900 ms of activity, with 6 dB of modulation even after
         # ignoring two outliers at either end. Reject clicks and steady hum.
-        return len(active) >= 20 and active[-3] >= 4 * active[2]
+        return len(active) >= 45 and active[-3] >= 4 * active[2]
 
 
 def _setup(lang):
