@@ -69,7 +69,14 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(live, 'GEMINI', str(self.client.make_url('/models'))))
 
     async def expect(self, data):
-        self.assertEqual(await self.ws.receive_json(timeout=2), data)
+        received = await self.ws.receive_json(timeout=2)
+        if data.get('event') == 'turn':
+            timing = received.pop('timing')
+            self.assertLessEqual(0, timing['firstTextMs'])
+            self.assertLessEqual(timing['firstTextMs'], timing['firstFlushMs'])
+            self.assertLessEqual(timing['firstFlushMs'], timing['firstPcmMs'])
+            self.assertGreaterEqual(timing.get('partialToCommitMs', 0), 0)
+        self.assertEqual(received, data)
 
     async def closed(self, error=None):
         if error:
@@ -119,6 +126,7 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.query, {'alt': 'sse'})
         self.assertEqual(request.headers['x-goog-api-key'], 'fake-chat')
         self.assertNotIn('fake-', str(body))
+        self.assertIn('at most 12 words', str(body['systemInstruction']))
         self.assertEqual(body['generationConfig']['thinkingConfig'], {'thinkingLevel': 'MINIMAL'})
         return body
 
@@ -161,19 +169,17 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         body = await self.chat()
         self.assertIn('Brazilian Portuguese', str(body['systemInstruction']))
         self.assertEqual(body['contents'], [{'role': 'user', 'parts': [{'text': 'Bom dia!'}]}])
-        await self.reply('Bom dia! Como você está se sentindo nesta manhã de sol? Que', finish=None)
-        self.assertEqual(await take(self.tts), {'context_id': '1', 'text':
-                         'Bom dia! Como você está se sentindo nesta manhã de sol? '})
+        await self.reply('Bom dia! Que', finish=None)
+        self.assertEqual(await take(self.tts), {'context_id': '1', 'text': 'Bom dia! ', 'flush': True})
         await self.audio('1')
         self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
         await self.upload()
         await self.reply('r conversar?')
-        self.assertEqual(await take(self.tts), {'context_id': '1', 'text': 'Quer '})
-        await self.flush('1', 'conversar?')
+        await self.flush('1', 'Quer conversar?')
         await self.audio('1', b'ab')
         self.assertEqual(await self.ws.receive_bytes(timeout=2), b'ab')
         await self.final('1')
-        prompt = 'Bom dia! Como você está se sentindo nesta manhã de sol? Quer conversar?'
+        prompt = 'Bom dia! Quer conversar?'
         await self.expect({'event': 'turn', 'heard': 'Bom dia!', 'prompt': prompt})
         await self.heard('Sim')
         await self.expect({'event': 'speech'})
@@ -193,8 +199,9 @@ class ElevenLiveTest(unittest.IsolatedAsyncioTestCase):
         await self.expect({'event': 'speech'})
         body = await self.chat()
         self.assertIn('English', str(body['systemInstruction']))
-        await self.reply('Obsolete answer', finish=None)
-        self.assertEqual((await take(self.tts))['text'], 'Obsolete ')
+        await self.reply('An obsolete answer for', finish=None)
+        self.assertEqual(await take(self.tts), {'context_id': '1', 'text': 'An obsolete answer ',
+                                              'flush': True})
         await self.audio('1')
         self.assertEqual(await self.ws.receive_bytes(timeout=2), PCM)
         await self.heard('brief', partial=True)
