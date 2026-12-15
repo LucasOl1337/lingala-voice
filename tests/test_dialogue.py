@@ -291,12 +291,29 @@ class TestDialogue(unittest.TestCase):
     def test_vaccine_answers_are_not_withdrawals(self):
         for text in ("Nalingi te mangwele", "Nandimi te mangwele", "Natiki kobanga",
                      "Le vaccin aide à arrêter la maladie", "Je veux plus d'informations",
+                     "Je ne suis pas d'accord avec les vaccins", "Je refuse la vaccination",
+                     "Je ne veux plus de vaccins", "Naboyi mangwele",
                      "Minganga basengeli kobomba makambo ya mangwele te"):
             with self.subTest(text=text):
                 call = interview("Nandimi", "oui", text, "pasi", "monganga", "matondi")
                 self.assertEqual(call.result()["status"], "completed")
                 self.assertEqual(call.result()["answers"]["perception"], text)
                 self.assert_closed_without_data(interview(text, text))
+
+    def test_recording_refusal_overrides_prior_yes_and_vaccine_opinion(self):
+        for text in ("N'enregistrez pas mes réponses.", "Supprimez mon enregistrement.",
+                     "Bokobomba mongongo na ngai te.", "Nakokoba lisusu te.",
+                     "Nalingi continuer lisusu te.", "Oui, merci, mais ne m'enregistrez pas.",
+                     "Nandimi, mais ne gardez rien.", "Ne les conservez plus.",
+                     "Ne m’enregistre jamais", "Nalingi lisusu participer te",
+                     "Je ne suis pas d'accord avec les vaccins. Effacez ma voix.",
+                     "Naboyi mangwele, bokobomba biyano na ngai te"):
+            for turns in ([], ["oui", "oui", "pasi", "pasi", "maman"]):
+                with self.subTest(text=text, turns=turns):
+                    call = interview(*turns, text)
+                    self.assertEqual(call.result()["status"], "withdrawn" if turns else "declined")
+                    self.assertIs(call.result()["consent"], False)
+                    self.assert_closed_without_data(call)
 
     @unittest.skipUnless(os.environ.get("LINGALA_TEST_MODELS") == "1", "requires cached speech models")
     def test_spoken_controls_with_offline_recognizer(self):
