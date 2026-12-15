@@ -2,8 +2,10 @@
 
 import asyncio
 import base64
+from collections import deque
 from contextlib import suppress
 import os
+import struct
 
 import aiohttp
 
@@ -15,6 +17,29 @@ FRAMES_PER_SECOND = 50
 BURST_SECONDS = 1  # Allow browser scheduling jitter, not a prerecorded dump.
 IDLE_SECONDS = 90
 MAX_CAPTION = 4096
+
+
+class _Pause:
+    """One optional endpoint hint, never a gate on microphone samples."""
+
+    def __init__(self):
+        self.levels = deque(maxlen=100)  # Two seconds of power levels, not PCM.
+        self.quiet = 0
+
+    def detected(self, pcm):
+        samples = struct.unpack('<320h', pcm)
+        power = sum(x * x for x in samples) / len(samples)
+        self.levels.append(power)
+        # Only near silence (about -60 dBFS) for 260 ms. In noise, short
+        # hesitations and uncertain tails, leave the endpoint to Gemini.
+        self.quiet = self.quiet + 1 if power <= 32 ** 2 else 0
+        if self.quiet != 13:
+            return False
+        active = sorted(p for p in self.levels if p >= 96 ** 2)
+        self.levels.clear()
+        # At least 400 ms of activity, with 6 dB of modulation even after
+        # ignoring two outliers at either end. Reject clicks and steady hum.
+        return len(active) >= 20 and active[-3] >= 4 * active[2]
 
 
 def _setup(lang):
@@ -58,6 +83,7 @@ class _Relay:
         self.gemini = None
         self.has_input = False
         self.count = 0
+        self.pause = _Pause()
         self.heard = self.prompt = ''
         self.playing = self.interrupted = False
 
@@ -89,6 +115,11 @@ class _Relay:
             audio = {'mimeType': 'audio/pcm;rate=16000',
                      'data': base64.b64encode(pcm).decode('ascii')}
             await self.gemini.send_json({'realtimeInput': {'audio': audio}})
+            # https://ai.google.dev/gemini-api/docs/live-api/capabilities#hybrid-vad
+            # The next PCM frame reopens the stream. Never force an endpoint
+            # during playback, when microphone energy may be speaker echo.
+            if (not self.playing or self.interrupted) and self.pause.detected(pcm):
+                await self.gemini.send_json({'realtimeInput': {'audioStreamEnd': True}})
 
     async def _audio(self, blob):
         if not self.has_input or blob['mimeType'].replace(' ', '') not in (
@@ -100,7 +131,9 @@ class _Relay:
             return
         if not pcm or len(pcm) % 2:
             raise ValueError
-        self.playing = True
+        if not self.playing:
+            self.pause = _Pause()
+            self.playing = True
         self._activity()
         await self.ws.send_bytes(pcm)
 

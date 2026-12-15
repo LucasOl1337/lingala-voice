@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+import struct
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -15,6 +16,10 @@ from lingala import duplex
 KEY = 'local-fictional-key'
 FRAME = b'\x01\x00' * 320
 SILENCE = bytes(640)
+
+
+def tone(level):
+    return struct.pack('<hh', level, -level) * 160
 
 
 def part(pcm, mime='audio/pcm;rate=24000'):
@@ -166,6 +171,25 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
                            turnComplete=True)
         self.assertEqual(await self.ws.receive_bytes(timeout=2), b'cd')
         await self.expect(event='turn', heard='Wait!', prompt='New')
+
+    async def test_hybrid_preserves_every_frame_and_reopens_after_confirmed_pause(self):
+        await self.connect()
+        for pcm in [tone(160), tone(600)] * 10 + [SILENCE] * 10 + [tone(120)] + [SILENCE] * 13:
+            await self.upload(pcm)
+        hint = json.loads(await asyncio.wait_for(self.frames.get(), 2))
+        self.assertEqual(hint, {'realtimeInput': {'audioStreamEnd': True}})
+        await self.upload(SILENCE)
+        await self.upload(tone(210))
+        await self.ws.close()
+        await self.upstream_closed()
+
+    async def test_hybrid_defers_click_hum_and_noise_to_gemini(self):
+        for segment in ([tone(5000)], [tone(500)] * 25, [tone(120), tone(700)] * 8):
+            pause = duplex._Pause()
+            self.assertFalse(any(pause.detected(pcm) for pcm in segment + [SILENCE] * 20))
+        pause = duplex._Pause()
+        noisy = [tone(120), tone(700)] * 20 + [tone(60)] * 35
+        self.assertFalse(any(pause.detected(pcm) for pcm in noisy))
 
     async def test_twelve_responses_include_interruption_while_waiting(self):
         self.delay_close = True
