@@ -10,9 +10,7 @@ RUN pip install --no-cache-dir uv==0.13.10 && \
     uv pip check --system
 
 FROM dependencies
-COPY lingala/ lingala/
-COPY demo/ demo/
-COPY tests/ tests/
-COPY tools/ tools/
+# .dockerignore allowlists only Python sources, dependency files and demo audio.
+COPY . .
 USER 65532:65532
 CMD ["python", "-m", "lingala", "demo", "--out", "/out"]
