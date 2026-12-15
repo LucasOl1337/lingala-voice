@@ -34,22 +34,30 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
             return ws
 
         async def provider(request):
-            ws = web.WebSocketResponse()
+            ws = web.WebSocketResponse(autoclose=False)
             await ws.prepare(request)
             frames = asyncio.Queue()
             self.connections.put_nowait((request, ws, frames))
             async for message in ws:
                 frames.put_nowait(message.data)
             frames.put_nowait(None)
+            if self.delay_close:
+                await asyncio.sleep(.12)
             return ws
+
+        async def redirect(request):
+            raise web.HTTPFound('/provider')
 
         app = web.Application()
         app.router.add_get('/live/{lang}', browser)
         app.router.add_get('/provider', provider)
+        app.router.add_get('/redirect', redirect)
+        self.delay_close = False
         self.client = TestClient(TestServer(app))
         self.addAsyncCleanup(self.client.close)
         await self.client.start_server()
-        self.enterContext(patch.object(duplex, 'URL', self.client.make_url('/provider').with_scheme('ws')))
+        url = self.client.make_url('/provider').with_scheme('ws')
+        self.enterContext(patch.object(duplex, 'URL', url))
 
     async def connect(self, lang='pt', ready=True):
         self.ws = await self.client.ws_connect('/live/' + lang)
@@ -66,6 +74,15 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
     async def expect(self, **event):
         self.assertEqual(await self.ws.receive_json(timeout=2), event)
 
+    async def closed(self, error=None):
+        if error:
+            await self.expect(error=error)
+        close = await self.ws.receive(timeout=2)
+        self.assertEqual((close.type, close.data), (WSMsgType.CLOSE, 1000))
+
+    async def upstream_closed(self):
+        self.assertIsNone(await asyncio.wait_for(self.frames.get(), 2))
+
     async def content(self, **fields):
         await self.provider.send_json({'serverContent': fields})
 
@@ -74,6 +91,19 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         frame = json.loads(await asyncio.wait_for(self.frames.get(), 2))
         self.assertEqual(frame, {'realtimeInput': {'audio': {
             'data': base64.b64encode(pcm).decode(), 'mimeType': 'audio/pcm;rate=16000'}}})
+
+    async def keep_streaming_until_close(self, error=None):
+        # Browser does not stop the continuous source while a close is pending.
+        closing = asyncio.create_task(self.closed(error))
+        try:
+            async with asyncio.timeout(1):
+                while not closing.done():
+                    await self.ws.send_bytes(SILENCE)
+                    await asyncio.wait([closing], timeout=.02)
+                await closing
+        finally:
+            closing.cancel()
+            await asyncio.gather(closing, return_exceptions=True)
 
     async def test_ready_continuous_stream_and_partial_captions(self):
         setup = await self.connect(ready=False)
@@ -136,3 +166,111 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
                            turnComplete=True)
         self.assertEqual(await self.ws.receive_bytes(timeout=2), b'cd')
         await self.expect(event='turn', heard='Wait!', prompt='New')
+
+    async def test_twelve_responses_include_interruption_while_waiting(self):
+        self.delay_close = True
+        await self.connect()
+        for index in range(12):
+            await self.upload()
+            if index == 1:
+                await self.content(interrupted=True, turnComplete=True)
+                await self.expect(event='interrupted')
+            else:
+                await self.content(modelTurn={'parts': [part(FRAME)]}, turnComplete=True)
+                self.assertEqual(await self.ws.receive_bytes(timeout=2), FRAME)
+                await self.expect(event='turn', heard='', prompt='')
+        await self.keep_streaming_until_close()
+        await self.upstream_closed()
+
+    async def test_only_exact_binary_frames_after_ready(self):
+        await self.connect(ready=False)
+        await self.ws.send_bytes(FRAME)
+        await self.closed('invalid')
+        await self.upstream_closed()
+        for data in (b'', FRAME[1:], FRAME + FRAME, b'RIFF' + FRAME[4:], '{"action":"end"}'):
+            await self.connect()
+            send = self.ws.send_bytes if isinstance(data, bytes) else self.ws.send_str
+            await send(data)
+            await self.closed('invalid')
+            await self.upstream_closed()
+
+    async def test_reject_excess_audio_in_burst(self):
+        with patch.object(duplex, 'BURST_SECONDS', .05):
+            await self.connect()
+            await self.ws.send_bytes(FRAME)
+            await self.ws.send_bytes(FRAME)
+            await self.ws.send_bytes(FRAME)
+            await self.closed('invalid')
+            for _ in range(2):
+                self.assertIsNotNone(await asyncio.wait_for(self.frames.get(), 2))
+            await self.upstream_closed()
+
+    async def test_disabled_cloud_missing_key_and_bad_language_do_not_connect(self):
+        for lang, cloud, key, error in (('en', 'true', KEY, 'provider'), ('pt', '1', ' ', 'provider'),
+                                        ('ln', '1', KEY, 'invalid')):
+            self.env.update(LIVE_CLOUD=cloud, GEMINI_API_KEY=key)
+            self.ws = await self.client.ws_connect('/live/' + lang)
+            await self.closed(error)
+            self.assertTrue(self.connections.empty())
+
+    async def test_redirect_never_reaches_another_endpoint(self):
+        with patch.object(duplex, 'URL', duplex.URL.with_path('/redirect')):
+            self.ws = await self.client.ws_connect('/live/pt')
+            await self.closed('provider')
+            self.assertTrue(self.connections.empty())
+
+    async def test_no_unsolicited_audio_or_leaks_on_provider_failure(self):
+        with self.assertNoLogs(level='WARNING'):
+            await self.connect(ready=False)
+            await self.provider.send_json({'setupComplete': False})
+            await self.closed('provider')
+            await self.connect()
+            await self.upload(SILENCE)
+            await self.content(modelTurn={'parts': [part(FRAME)]})
+            await self.closed('provider')
+            await self.connect()
+            await self.provider.close(code=1008, message=KEY.encode())
+            await self.closed('provider')
+            for message in ({'error': {'message': KEY}}, {'goAway': {'timeLeft': '1s'}},
+                            {'unknown': KEY}):
+                await self.connect()
+                await self.provider.send_json(message)
+                await self.closed('provider')
+                await self.upstream_closed()
+            for blob in (part(b'x'), part(FRAME, 'audio/pcm;rate=16000'),
+                         {'inlineData': {'mimeType': 'audio/pcm', 'data': '!!!'}}):
+                await self.connect()
+                await self.upload()
+                await self.content(modelTurn={'parts': [blob]})
+                await self.closed('provider')
+
+    async def test_idle_expires_despite_live_mic_and_provider_metadata(self):
+        with patch.object(duplex, 'IDLE_SECONDS', .2):
+            await self.connect()
+            await self.upload()
+            await self.provider.send_json({'usageMetadata': {}})
+            await self.keep_streaming_until_close('timeout')
+            self.assertIsNotNone(await asyncio.wait_for(self.frames.get(), 2))
+            while await asyncio.wait_for(self.frames.get(), 2) is not None:
+                pass
+
+    async def test_setup_and_session_timeouts(self):
+        for setting in ('SETUP_SECONDS', 'SESSION_SECONDS'):
+            with self.subTest(setting=setting), patch.object(duplex, setting, .12):
+                await self.connect(ready=setting == 'SESSION_SECONDS')
+                if setting == 'SESSION_SECONDS':
+                    await self.upload()
+                    await self.content(inputTranscription={'text': 'Oi'})
+                    await self.expect(event='partial', heard='Oi')
+                await self.closed('timeout')
+                await self.upstream_closed()
+
+    async def test_disconnect_cancels_setup_and_streaming(self):
+        for ready in (False, True):
+            await self.connect(ready=ready)
+            if ready:
+                await self.upload()
+                await self.content(modelTurn={'parts': [part(FRAME)]})
+                self.assertEqual(await self.ws.receive_bytes(timeout=2), FRAME)
+            await asyncio.wait_for(self.ws.close(), 1)
+            await self.upstream_closed()
