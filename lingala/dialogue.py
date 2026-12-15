@@ -59,9 +59,11 @@ _REPEAT = {
 _AGE = re.compile(
     r"(?:(?:ee|oui) )?(?:(?:nazali na |naza na )?mbula |j ai )?"
     r"([1-9][0-9]?|1[01][0-9]|dix (?:sept|huit|neuf)|vingt|"
-    r"zomi na (?:sambo|nsambo|mwambe|libwa)|ntuku (?:mibale|misato|minei|mitano))"
+    r"zomi na (?:sambo|nsambo|mwambe|libwa))"
     r"(?: ans)?"
 )
+# ASR may drop the nasal onset in ntuku (tens). Require the full age frame.
+_TENS = re.compile(r"(?:(?:ee|oui) )?naza(?:li)? na mbula n?tuku (?:mibale|misato|minei|mitano)")
 _UNDERAGE = re.compile(
     r"\b(?:je suis mineure?|je (?:ne suis|suis) pas majeure?|nazali mwana|"
     r"j ai moins de (?:18|dix huit) ans|j ai (?:[1-9]|1[0-7]|seize|dix sept) ans|"
@@ -75,7 +77,7 @@ _ADULT = {
 
 
 def _adult(words: str) -> bool | None:
-    if words in _YES or re.sub(r"^(?:ee|oui) ", "", words) in _ADULT:
+    if words in _YES or _TENS.fullmatch(words) or re.sub(r"^(?:ee|oui) ", "", words) in _ADULT:
         return True
     if match := _AGE.fullmatch(words):
         age = match[1]
