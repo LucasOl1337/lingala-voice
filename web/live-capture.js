@@ -70,7 +70,7 @@ class LiveCapture extends AudioWorkletProcessor {
     if (message.last) this.listening = false;
   }
 
-  detect() {
+  detect(offset) {
     const rms = Math.sqrt(this.power / this.frame.length);
     this.meterPower += this.power;
     this.meterSamples += this.frame.length;
@@ -96,6 +96,10 @@ class LiveCapture extends AudioWorkletProcessor {
     const pcm = this.encode(voice, rms);
     if (this.stream) {
       const message = { pcm, first, last };
+      // Relógio local do AudioContext no fim da voz, sem a pausa de confirmação.
+      if (last && typeof currentTime === 'number') {
+        message.voiceEnd = currentTime + offset / sampleRate - this.quiet * STREAM_FRAME / RATE;
+      }
       if (level !== undefined) message.rms = level;
       this.port.postMessage(message, [pcm]);
     } else if (this.sent) {
@@ -117,7 +121,8 @@ class LiveCapture extends AudioWorkletProcessor {
     if (!this.listening || !input.length) return true;
     // Integrar a entrada no intervalo de cada amostra de 16 kHz, inclusive
     // frações nas bordas. Manter a fase entre chamadas a 44,1 ou 48 kHz.
-    for (const sample of input[0]) {
+    for (let i = 0; i < input[0].length; i++) {
+      const sample = input[0][i];
       let remaining = RATE;
       while (remaining) {
         const weight = Math.min(sampleRate - this.weight, remaining);
@@ -131,7 +136,7 @@ class LiveCapture extends AudioWorkletProcessor {
         this.peak = Math.max(this.peak, Math.abs(value));
         this.frame[this.used++] = value;
         if (this.used === this.frame.length) {
-          this.detect();
+          this.detect(i + 1 - remaining / RATE);
           if (!this.listening) return true;
           this.used = this.power = this.peak = 0;
         }
