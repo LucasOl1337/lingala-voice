@@ -6,7 +6,7 @@ const localTest = { lang: 'ln', voice: 'local', brain: 'rules', cloud: false };
 const native = 'gemini-live';
 const languages = { ln: 'Lingala', pt: 'Português', en: 'Inglês' };
 const names = { local: 'local', elevenlabs: 'ElevenLabs', gemini: 'Gemini', grok: 'Grok' };
-let options;
+let options, brainChosen;
 
 export function describe({ lang, voice, brain, cloud, stream }, auto) {
   if (auto) return 'Lingala · Entrevista local com regras · Voz sintética, sem microfone';
@@ -57,11 +57,12 @@ export function configure(event) {
   const supports = (lang, brain) => voices.some(voice => allowed({ lang, voice, brain }));
   limit(lang, value => brains.some(b => supports(value, b)));
   const pair = (v, b) => allowed({ lang: lang.value, voice: v, brain: b });
-  // A voz é um atalho para a combinação usual. A conversa pode ser ajustada depois.
-  if (event?.target === voice) {
+  // A voz é um atalho, exceto se a pessoa acabou de escolher a conversa primeiro.
+  if (event?.target === voice && !(brainChosen && pair(voice.value, brain.value))) {
     const preferred = { local: 'rules', elevenlabs: 'gemini', [native]: native }[voice.value];
     brain.value = pair(voice.value, preferred) ? preferred : 'rules';
   }
+  brainChosen = event?.target === brain;
   limit(brain, value => supports(lang.value, value));
   limit(voice, value => brains.some(b => pair(value, b)));
   if (!pair(voice.value, brain.value)) {
@@ -120,9 +121,11 @@ export async function loadOptions() {
 }
 
 const check = el('check'), level = el('check-level'), signal = el('check-signal');
+const hasCheck = check && level && signal;
 let checking;
 
 async function listDevices() {
+  if (!device) return;
   try {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const previous = device.value;
@@ -144,6 +147,7 @@ function release(stream) {
 }
 
 function stopCheck(message = 'Teste local, sem envio.') {
+  if (!hasCheck) return;
   const test = checking;
   checking = null;
   if (test) {
@@ -169,7 +173,7 @@ async function checkInput() {
   test.timeout = setTimeout(() => stopCheck('Tempo esgotado. Tente novamente.'), 30000);
   try {
     const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-    if (device.value) audio.deviceId = { exact: device.value };
+    if (device?.value) audio.deviceId = { exact: device.value };
     const stream = await navigator.mediaDevices.getUserMedia({ audio });
     // O pedido de permissão não é cancelável. Pode haver outro teste ou conversa em curso.
     if (checking !== test) return release(stream);
@@ -200,17 +204,23 @@ async function checkInput() {
   }
 }
 
-check.onclick = checkInput;
-for (const id of ['start', 'auto']) el(id).addEventListener('click', () => stopCheck(), true);
-window.addEventListener('pagehide', () => stopCheck());
-window.addEventListener('keydown', event => {
-  if (checking && event.key === 'Escape') stopCheck();
-});
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopCheck();
-});
-navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
-listDevices();
-for (const select of [lang, voice, brain, device]) select.onchange = configure;
+// O HTML em cache pode ainda não ter os controles de diagnóstico.
+if (hasCheck) {
+  check.onclick = checkInput;
+  for (const id of ['start', 'auto']) el(id).addEventListener('click', () => stopCheck(), true);
+  window.addEventListener('pagehide', () => stopCheck());
+  window.addEventListener('keydown', event => {
+    if (checking && event.key === 'Escape') stopCheck();
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopCheck();
+  });
+} else if (check) check.hidden = true;
+if (device) {
+  device.onchange = configure;
+  navigator.mediaDevices?.addEventListener?.('devicechange', listDevices);
+  listDevices();
+}
+for (const select of [lang, voice, brain]) select.onchange = configure;
 cloud.onchange = authorize;
 el('retry').onclick = loadOptions;

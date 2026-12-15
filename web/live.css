@@ -30,6 +30,8 @@ a { color: var(--green); text-underline-offset: .22em; }
 .microphone .reading { min-height: 3rem; }
 meter { width: min(10rem, 35%); height: 1.3rem; }
 #app:not([data-mode=mic]) #session .reading { display: none; }
+#session .reading { flex-wrap: wrap; row-gap: .2rem; }
+#latency { margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 select {
   width: 100%;
   margin-top: .3rem;
