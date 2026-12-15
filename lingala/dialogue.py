@@ -68,8 +68,8 @@ _SKIP = {
     "je ne veux pas repondre", "je prefere ne pas repondre",
 }
 _REPEAT = {
-    "zongela", "zongela motuna", "zongela naino", "okoki kozongela motuna",
-    "loba lisusu", "nayoki te", "repete", "repetez", "pardon",
+    "zongela", "ezongela", "zongela motuna", "zongela naino", "okoki kozongela motuna",
+    "loba lisusu", "nayoki te", "repete", "repetez", "arepete", "pardon",
 }
 
 # Self-reported age only. A date, future birthday, relative's age or range
@@ -238,7 +238,14 @@ class Interview:
         if not self._prompt:
             return self.start()  # Never accept an unsolicited yes before disclosure.
         command = words.rstrip("?").removesuffix(" s il vous plait").strip()
-        if not any(c.isalnum() for c in words) or command in _REPEAT:
+        # The recognizer can render an isolated 'Arrêtez' this way. Do not
+        # claim an explicit withdrawal, but don't retain the interview either.
+        if command == "amente":
+            self._consent = None
+            return self._finish("unconfirmed")
+        # 'Tolela' and 'je pas' may be mistranscribed skips. Clarify once
+        # rather than silently skipping a question or recording an answer.
+        if not any(c.isalnum() for c in words) or command in _REPEAT or command in {"tolela", "je pas"}:
             return self._repeat()
         if self.stage in ("consent", "age"):
             if command in _SKIP:

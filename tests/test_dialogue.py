@@ -67,7 +67,7 @@ class TestDialogue(unittest.TestCase):
 
     def test_ambiguous_consent_is_not_yes(self):
         for text in ("", "…", "Euh", "ok", "oui?", "oui...", "oui mais", "e", "nandi", "nandimite",
-                     "ye nandimi", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
+                     "ye nandimi", "wi accept", "Nayebi te", "Je ne sais pas", "Likambo te", "Pas de problème",
                      "Ee, likambo te?", "Oui, pas de problème...", "Oui, pas de problème si...",
                      "Ee, peut-être", "Nandimi soki...", "J’ai 18 ans", "Elle a dit oui"):
             with self.subTest(text=text):
@@ -230,6 +230,26 @@ class TestDialogue(unittest.TestCase):
         call.respond("Je pense à mes parents.")
         self.assertEqual(call.result()["answers"], {"closing": "Je pense à mes parents."})
         self.assertEqual(call.result()["themes"], [])
+
+    def test_asr_controls_require_a_whole_utterance(self):
+        for command in ("ezongela", "arepete", "tolela", "je pas", "Zongela motuna"):
+            with self.subTest(command=command):
+                call = interview("oui", "ee", command)
+                self.assertEqual(call.stage, "perception")
+                call.respond("Toleka motuna oyo")
+                self.assertEqual(call.stage, "information")
+                self.assert_closed_without_data(interview("oui", command, command))
+                self.assertEqual(interview("oui", "ee", command + " pasi").stage, "probe")
+                self.assert_closed_without_data(interview("oui", "ee", command + " stop"))
+
+    def test_possible_stop_misrecognition_cannot_be_saved_or_imply_consent(self):
+        for turns in ([], ["oui"], ["oui", "ee", "pasi"], ["oui", "ee", "pasi", "ndeko", "maman"]):
+            with self.subTest(turns=turns):
+                call = interview(*turns, "amente")
+                self.assert_closed_without_data(call)
+                self.assertEqual(call.result()["status"], "unconfirmed")
+                self.assertIsNone(call.result()["consent"])
+        self.assertEqual(interview("oui", "ee", "amente pasi").stage, "probe")
 
     def test_no_medical_advice(self):
         for text in ("Dois-je me faire vacciner?", "Nasengeli kobatela bana na ngai?",
