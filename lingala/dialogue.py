@@ -36,7 +36,10 @@ _YES = {"ee", "oui"}
 _CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
 _NO_PROBLEM = r"(?:likambo te|pas de probleme)"
 _NO = re.compile(r"\b(te|non|pas|jamais)\b")
-_UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
+_UNSURE = {
+    "nayebi te", "nayebi te mpenza", "je ne sais pas", "je sais pas",
+    "je ne suis pas sur", "je ne suis pas sure",
+}
 # Only exclude explicit non-interview objects. A stop elsewhere in the turn
 # still counts, even after a long answer. ASR can split or join words.
 _STOP_FR = re.compile(
@@ -126,13 +129,16 @@ def _adult(words: str) -> bool | None:
 # Topic labels denote mentions only, not agreement, sentiment or medical facts.
 # The same evidence chooses the probe and tags the verbatim responses.
 _TOPICS = {
-    "pain": (r"pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
-    "fear": (r"bobangi|kobanga|nabangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
-    "trust": (r"confiance|mefiance|nate?yelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
-    "cost": (r"mbongo|ntalo|talo|prix|cout|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
-    "protection": (r"kobatela|ebatelaka|protection|protege", "Olobeli kobatela. Okanisi nini mpo na yango?"),
-    "side effects": (r"effets? (?:secondaires?|indesirables?)", "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
-    "health workers": (r"monganga|minganga|medecin|infirmiere?", "Olobeli minganga. Masolo nini oyokaka epai na bango?"),
+    "pain": (r"m?pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
+    "fear": (r"bobangi|kobanga|[nb]abangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
+    "trust": (r"confiance|mefiance|nat(?:e?y|i)elaka (?:\w+ ){0,8}motema",
+              "Mpo na yo, kotyela moto motema elimboli nini?"),
+    "cost": (r"mbongo|ntalo|talo|prix|coute?|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
+    "protection": (r"kobatela|ebatelaka|protection|proteger?", "Olobeli kobatela. Okanisi nini mpo na yango?"),
+    "side effects": (r"effets? (?:secondaires?|indesirables?)|(?:fievre|nzoto moto) sima ya mangwele",
+                     "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
+    "health workers": (r"monganga|minganga|medecins?|infirmiere?s?",
+                       "Olobeli minganga. Masolo nini oyokaka epai na bango?"),
 }
 
 
@@ -147,6 +153,14 @@ def _probe(words: str) -> str:
         return "Likambo te. Olingi koyeba nini na ntina na mangwele?"
     question = next((q for _, q in _mentions(words)), "Nini etindi yo okanisa bongo?")
     return question + " Soki olingi, yebisa ngai mingi lisusu."
+
+
+def _asks_for_advice(words: str) -> bool:
+    if re.search(r"\b(?:dois je|est ce que je dois|conseillez moi)\b", words):
+        return True
+    # 'Nasengeli' can also introduce a statement of responsibility.
+    return bool(re.search(r"\bnasengeli\b", words) and
+                re.search(r"\?|\b(?:nini|wapi|kozwa|komela)\b", words))
 
 
 class Interview:
@@ -233,7 +247,7 @@ class Interview:
                 return self._repeat()
             return self._gate(words)
 
-        if re.search(r"\b(?:dois je|est ce que je dois|nasengeli|conseillez moi)\b", words):
+        if _asks_for_advice(words):
             return self._repeat("Nazali awa mpo na koyoka yo, mpo na kopesa toli ya monganga te. ")
 
         if command not in _SKIP:

@@ -169,7 +169,8 @@ class TestDialogue(unittest.TestCase):
     def test_follow_up_depends_on_what_was_mentioned(self):
         for text, cue in (("Nabangaka mangwele mpo na pasi.", "pasi"),
                           ("J'ai peur", "kobanga"), ("Le coût", "ntalo"),
-                          ("Nayebi te", "koyeba nini"),
+                          ("Nayebi te", "koyeba nini"), ("Nayebi te mpenza", "koyeba nini"),
+                          ("natielaka ndeko na ngai motema", "kotyela moto motema"),
                           ("Nazali na confiance na monganga", "motema"),
                           ("Je pense à l'école", "okanisa bongo")):
             with self.subTest(text=text):
@@ -207,6 +208,21 @@ class TestDialogue(unittest.TestCase):
         self.assertEqual(call.result()["themes"], ["pain", "trust", "health workers"])
         self.assertIn("motema", interview("oui", "ee").respond(answer))
 
+    def test_topic_variants_and_boundaries(self):
+        for text, expected in (
+            ("Bato babangaka mangwele", ["fear"]), ("Nazokoka mpasi te", ["pain"]),
+            ("Natyelaka motema na monganga", ["trust", "health workers"]),
+            ("natielaka ndeko na ngai motema", ["trust"]),
+            ("Les médecins et les infirmiers", ["health workers"]),
+            ("Pour protéger mes enfants", ["protection"]), ("Ça coûte beaucoup", ["cost"]),
+            ("Nzoto moto na fièvre sima ya mangwele", ["side effects"]),
+            ("Fièvre avant le vaccin", []), ("Motema na ngai", []), ("Écouter", []),
+        ):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "oui", text, "ndeko", "maman", "matondi")
+                self.assertEqual(call.result()["status"], "completed")
+                self.assertEqual(call.result()["themes"], expected)
+
     def test_skip_first_question_also_skips_its_probe(self):
         call = interview("oui", "ee", "je passe")
         self.assertEqual(call.stage, "information")
@@ -216,11 +232,23 @@ class TestDialogue(unittest.TestCase):
         self.assertEqual(call.result()["themes"], [])
 
     def test_no_medical_advice(self):
-        call = interview("Nandimi", "18")
-        reply = call.respond("Dois-je me faire vacciner?")
-        self.assertIn("mpo na kopesa toli ya monganga te", reply)
-        self.assertEqual(call.stage, "perception")
+        for text in ("Dois-je me faire vacciner?", "Nasengeli kobatela bana na ngai?",
+                     "Nasengeli kosala nini", "Nasengeli kozwa mangwele"):
+            with self.subTest(text=text):
+                call = interview("Nandimi", "18")
+                reply = call.respond(text)
+                self.assertIn("mpo na kopesa toli ya monganga te", reply)
+                self.assertEqual(call.stage, "perception")
         self.assert_closed_without_data(interview("oui", "oui", "pasi", "", ""))
+
+    def test_statement_about_protecting_family_is_not_an_advice_request(self):
+        text = "Nasengeli kobatela bana na ngai"
+        call = interview("Nandimi", "oui", text)
+        self.assertEqual(call.stage, "probe")
+        self.assertIn("kobatela", call.respond("Zongela"))
+        for answer in ("ndeko", "maman", "matondi"):
+            call.respond(answer)
+        self.assertEqual(call.result()["answers"]["perception"], text)
 
     def test_withdrawal_before_and_after_answering(self):
         for stop in ("Tika!", "Nalingi kokoba te", "Stop merci", "Je veux arrêter.",
