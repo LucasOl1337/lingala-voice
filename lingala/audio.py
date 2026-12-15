@@ -16,9 +16,9 @@ MS = SAMPLES * 1000 // RATE
 SILENCE = bytes(BLOCK)
 ONSET = 2
 ENDPOINT = 34  # 1,088 ms: allow a 900 ms thinking pause plus onset jitter
-# 2,000 windows (about 2 MiB). Leaves room for the 30 s initial silence
-# timeout and endpointing within the runtime's 120 s wait for a turn.
-MAX_SECONDS = 64
+# Allow a full minute plus another thought. 2,500 windows (2.44 MiB)
+# of mono PCM per answer, with pre-roll and trailing silence billed separately.
+MAX_SECONDS = 80
 MAX_BLOCKS = MAX_SECONDS * 1000 // MS
 
 

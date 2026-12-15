@@ -147,7 +147,9 @@ async def call(speech, mode: str, files: list[bytes] | None, out: Path) -> bool:
             print('Agent:', greeting.text, flush=True)
         async with transport(device, files, demo):
             while True:
-                async with asyncio.timeout(120):
+                # Allow up to 30 s of prompt, 30 s of silence and endpointing
+                # without shortening the longest permitted response.
+                async with asyncio.timeout(MAX_SECONDS + 65):
                     turn = await turns.get()
                 if turn is None:
                     break
