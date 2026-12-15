@@ -29,6 +29,7 @@ const errors = {
 };
 
 let socket, audio, source, wav, capture, pendingAudio, sentBy, waitTimer;
+let voiceVersion = 0;
 
 function show(state, message = '') {
   app.dataset.state = state;
@@ -66,17 +67,20 @@ function play() {
 
 async function loadVoice(encoded) {
   const context = audio;
-  if (!context) return;
+  const version = ++voiceVersion;
   try {
     const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
     const buffer = await context.decodeAudioData(bytes.buffer);
-    if (context !== audio || !['ready', 'done'].includes(app.dataset.state)) return;
+    if (context !== audio || version !== voiceVersion) return;
     wav = buffer;
     el('replay').disabled = false;
+    if (!['ready', 'done'].includes(app.dataset.state) || document.hidden) return;
     if (audio.state === 'running') play();
     else el('status').textContent = 'Toque em “Ouvir de novo” para ativar o som.';
   } catch {
-    if (context === audio) el('status').textContent = 'Áudio indisponível. Acompanhe pelo texto.';
+    if (context === audio && version === voiceVersion && !capture) {
+      el('status').textContent = 'Áudio indisponível. Acompanhe pelo texto.';
+    }
   }
 }
 
@@ -119,7 +123,8 @@ function fail(message = 'A conexão foi interrompida. Confira a internet e tente
 function displayTurn({ stage, status, prompt, heard, themes, audio: encoded }) {
   const done = stage === 'done';
   const stopped = done && status !== 'completed';
-  const repeat = stage === app.dataset.stage;
+  const previous = app.dataset.stage;
+  const repeat = stage === previous;
   const [title, hint] = stages[stage];
   app.dataset.stage = stage;
   app.dataset.status = status;
@@ -127,15 +132,16 @@ function displayTurn({ stage, status, prompt, heard, themes, audio: encoded }) {
   el('prompt').textContent = prompt;
   el('hint').textContent = stopped ? `${endings[status] || 'Conversa encerrada.'} Respostas descartadas.` : hint;
   el('answer').hidden = !sentBy || stopped;
-  el('answer-label').textContent = sentBy === 'example' ? 'Exemplo transcrito' : 'Sua resposta transcrita';
+  const label = sentBy === 'example' ? 'Exemplo transcrito' : 'Sua resposta transcrita';
+  el('answer-label').textContent = previous ? `${label} · ${stages[previous][0]}` : '';
   el('heard').textContent = sentBy && !stopped ? heard || 'Nenhuma fala reconhecida.' : '';
   el('themes').hidden = !done || stopped || !themes?.length;
   if (!el('themes').hidden) {
     el('themes').textContent = 'Temas mencionados: ' + themes.map(t => topics[t] || t).join(', ') + '.';
   }
   const tip = {
-    consent: 'O exemplo responde “Aceito participar”.',
-    age: 'O exemplo responde “Tenho 20 anos”.',
+    consent: 'Grave até 20 s ou use o exemplo: “Aceito participar”.',
+    age: 'Grave até 20 s ou use o exemplo: “Tenho 20 anos”.',
   }[stage] || 'Fale em lingala por até 20 s ou use um exemplo.';
   show(done ? 'done' : 'ready', done ? '' : repeat ? 'Vamos repetir. Responda de novo ou use um exemplo.' : tip);
   el('turn').scrollTop = 0;
@@ -182,6 +188,7 @@ function start() {
 }
 
 function send(payload) {
+  voiceVersion++;
   stopPlayback();
   wav = pendingAudio = null;
   sentBy = typeof payload === 'string' ? 'example' : 'mic';
@@ -248,7 +255,7 @@ async function record() {
   capture = current;
   show('requesting', 'Aguardando o microfone…');
   try {
-    const resumed = audio.resume();
+    audio.resume().catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
     if (current !== capture) {
       stream.getTracks().forEach(track => track.stop());
@@ -260,7 +267,7 @@ async function record() {
     };
     stream.getAudioTracks()[0].onended = interrupted;
     current.deadline = setTimeout(interrupted, 10000);
-    await Promise.all([resumed, audio.audioWorklet.addModule('capture.js')]);
+    await Promise.all([audio.resume(), audio.audioWorklet.addModule('capture.js')]);
     if (current !== capture) return;
     current.mic = audio.createMediaStreamSource(stream);
     current.node = new AudioWorkletNode(audio, 'capture', { channelCount: 1, channelCountMode: 'explicit' });

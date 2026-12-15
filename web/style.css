@@ -111,7 +111,12 @@ footer p { margin-top: .3rem; }
   font-weight: 600;
   letter-spacing: -.025em;
 }
-#hint { color: var(--secondary); font-size: 1.125rem; }
+#hint {
+  color: var(--secondary);
+  font-size: 1.125rem;
+  padding-left: .85rem;
+  border-left: 3px solid #9ed8ca;
+}
 #answer { padding: .8rem 1.2rem; border-radius: 1rem 1rem .2rem 1rem; align-self: end; background: #edf7f4; }
 #heard { font-size: 1.125rem; margin-top: .25rem; }
 #themes { color: var(--secondary); }
@@ -141,6 +146,7 @@ footer p { margin-top: .3rem; }
   #status { font-size: .95rem; text-wrap: balance; }
   .actions { gap: .5rem; }
   .actions button { font-size: .95rem; padding: .65rem .25rem; gap: .25rem; }
+  #record { flex-grow: 1.18; }
 }
 @media (max-width: 375px) {
   #record svg { display: none; }
