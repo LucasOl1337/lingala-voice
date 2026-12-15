@@ -1,0 +1,11 @@
+*
+!requirements*.txt
+!lingala/
+!lingala/*.py
+!demo/
+!demo/*.wav
+!tests/
+!tests/*.py
+!tools/
+!tools/*.py
+**/__pycache__
