@@ -125,6 +125,7 @@ class TestDialogue(unittest.TestCase):
 
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
+                     "Mbula zomi na motoba", "Oui, seize ans", "zomi na misato", "Oui, j'ai encore 17 ans",
                      "Nazali na mbula zomi na nsambo", "Nakokisi mbula 18 te", "Je suis mineure"):
             with self.subTest(text=text):
                 call = interview("Nandimi", text)
@@ -140,7 +141,11 @@ class TestDialogue(unittest.TestCase):
             "Nazali na mbula zomi na minei", "Nazali na mbula 18 te",
             "En fait, je n'ai pas dix-huit ans", "J'ai pas encore 18 ans", "J'ai que 17 ans",
             "J'ai quatorze ans", "En fait, j'ai quinze ans", "Je n'ai que onze ans",
-            "J'ai 35 ans, pardon, j'ai dix-sept ans",
+            "J'ai 35 ans, pardon, j'ai dix-sept ans", "En fait, je suis encore mineur",
+            "Pardon, naza na 16 ans", "Nakokisi naino 18 ans te", "Je n'ai même pas 18 ans",
+            "Limbisa, nazali kaka na mbula zomi na motoba", "Naza na kaka quinze ans",
+            "Je n'ai même pas encore dix-huit ans", "Nazali na mbula dix-sept",
+            "J'ai seulement zomi na minei ans", "Je suis toujours mineure",
         )
         for text in corrections:
             for turns in ([], ["oui", "pasi"], ["oui", "pasi", "nadimi", "monganga"]):
@@ -151,7 +156,9 @@ class TestDialogue(unittest.TestCase):
                     self.assert_closed_without_data(call)
 
     def test_other_peoples_ages_do_not_end_the_interview(self):
-        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano"):
+        for text in ("Mon frère a quinze ans", "Mwana na ngai azali na mbula zomi na mitano",
+                     "J'ai un enfant de 16 ans", "Naza na mwana ya mbula zomi na minei",
+                     "Mon fils est encore mineur", "J'ai dix-neuf ans et ma sœur a 14 ans"):
             with self.subTest(text=text):
                 call = interview("Nandimi", "oui", text)
                 self.assertEqual(call.stage, "probe")

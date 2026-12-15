@@ -91,20 +91,32 @@ _AGE = re.compile(
 
 # A correction can come even in the last open answer. Require first-person
 # evidence, not just a mention of a child's age. Don't split zomi na mwambe (18).
-_MINOR_FR = (
-    r"[1-9]|1[0-7]|un|deux|trois|quatre|cinq|six|sept|huit|neuf|"
-    r"dix(?: sept)?|onze|douze|treize|quatorze|quinze|seize"
-)
 _ONE_TO_SEVEN = r"moko|mibale|misato|minei|mitano|motoba|n?sambo"
-_MINOR_LN = rf"[1-9]|1[0-7]|{_ONE_TO_SEVEN}|mwambe|libwa|zomi(?: na (?:{_ONE_TO_SEVEN})|(?! na ))"
-_TURNED = r"(?:nakokisi|nasili kokokisa)"
-_UNDERAGE = re.compile(
-    r"\b(?:je suis mineure?|je (?:ne )?suis pas (?:encore )?majeure?|naza(?:li)? mwana|"
-    rf"(?:j|je n) ai (?:que |seulement )?(?:{_MINOR_FR}) ans?|"
-    r"(?:j|je n) ai (?:moins de|pas(?: encore)?) (?:18|dix huit) ans|"
-    rf"{_TURNED} (?:naino )?(?:(?:mbula )?(?:18|zomi na mwambe) )?te|"
-    rf"(?:naza(?:li)? na|{_TURNED}) mbula (?:{_MINOR_LN}|(?:18|zomi na mwambe) te))\b"
+_MINOR = (
+    r"(?:[1-9]|1[0-7]|un|deux|trois|quatre|cinq|six|sept|huit|neuf|"
+    r"dix(?: sept|(?! (?:huit|neuf)))|onze|douze|treize|quatorze|quinze|seize|"
+    rf"{_ONE_TO_SEVEN}|mwambe|libwa|zomi(?: na (?:{_ONE_TO_SEVEN})|(?! na )))"
 )
+_EIGHTEEN = r"(?:18|dix huit|zomi na mwambe)"
+_TURNED = r"(?:nakokisi|nasili kokokisa)"
+_I_HAVE = rf"(?:naza(?:li)? na|j ai|je n ai|{_TURNED})"
+_MINOR_REPORT = re.compile(rf"\b{_I_HAVE} (?:que )?(?:mbula {_MINOR}|{_MINOR} ans?)\b")
+_NOT_ADULT = re.compile(
+    r"\b(?:je suis mineure?|je (?:ne )?suis pas majeure?|naza(?:li)? mwana|"
+    rf"{_I_HAVE} (?:moins de|pas) {_EIGHTEEN} ans|"
+    rf"{_I_HAVE} (?:mbula )?{_EIGHTEEN}(?: ans)? te|{_TURNED} te)\b"
+)
+_AGE_PARTICLES = re.compile(r"\b(?:naino|kaka|encore|meme|seulement|toujours) ")
+
+
+def _is_minor(words: str, *, age_gate: bool) -> bool:
+    # Never discard modifiers to *approve* consent or age. A short answer is
+    # evidence of the speaker's age only when directly answering that question.
+    check = _AGE_PARTICLES.sub("", words)
+    if _MINOR_REPORT.search(check) or _NOT_ADULT.search(check):
+        return True
+    return age_gate and bool(re.fullmatch(rf"(?:(?:ee|oui) )?(?:mbula )?{_MINOR}(?: ans?)?", check))
+
 
 # Require a complete first-person age for spoken tens, including when ASR
 # drops the nasal onset of ntuku. Never infer adulthood from a loose fragment.
@@ -240,7 +252,7 @@ class Interview:
         if _NO_RECORDING.search(check) or _STOP.search(check) or _DECLINE.search(check):
             self._consent = False
             return self._finish("declined" if self.stage == "consent" else "withdrawn")
-        if _UNDERAGE.search(words):
+        if _is_minor(words, age_gate=self.stage == "age"):
             self._eligible = False
             return self._finish("ineligible")
         if not self._prompt:
