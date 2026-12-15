@@ -11,7 +11,9 @@ import wave
 
 from aiohttp import WSMsgType, web
 
+from . import live
 from .dialogue import Interview, OPENING
+from .live import InvalidTurn
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = {stage: ROOT / 'demo' / f'{number:02}.wav' for number, stage in enumerate(
@@ -29,10 +31,6 @@ MAX_PCM = 20 * RATE * 2
 MAX_SESSIONS = 4
 IDLE_SECONDS = 120
 TURN_SECONDS = 60
-
-
-class InvalidTurn(Exception):
-    pass
 
 
 def _input(message, stage):
@@ -106,13 +104,12 @@ class Engine:
         return reply
 
 
-async def _interview(ws, engine):
-    interview = Interview()
+async def _turns(ws, respond, read_turn):
     source = None
     while True:
         # Keep reading during ASR/TTS so closing the socket cancels immediately.
         incoming = asyncio.create_task(ws.receive())
-        reply = asyncio.create_task(engine.reply(interview, source))
+        reply = asyncio.create_task(respond(source))
         source = None
         try:
             async with asyncio.timeout(TURN_SECONDS):
@@ -121,14 +118,18 @@ async def _interview(ws, engine):
                     if incoming.result().type in (WSMsgType.BINARY, WSMsgType.TEXT):
                         raise InvalidTurn  # No pipelined answers before the question.
                     return
-                await ws.send_json(reply.result())
-            if interview.done:
+                response = reply.result()
+                await ws.send_json(response)
+            if response['status'] not in ('in_progress', 'active'):
                 return
-            message = await asyncio.wait_for(incoming, IDLE_SECONDS)
-            if message.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
-                return
-            source = _input(message, interview.stage)
-            del message
+            async with asyncio.timeout(IDLE_SECONDS):
+                message = await incoming
+                if message.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
+                    return
+                source = await read_turn(message)
+                del message
+                if source is None:
+                    return
         finally:
             incoming.cancel()
             reply.cancel()
@@ -137,14 +138,44 @@ async def _interview(ws, engine):
 
 async def create_app(origin):
     engine = Engine(await asyncio.to_thread(_load_speech))
+    bridge = await asyncio.to_thread(live.Bridge, engine, _wav)
     sessions = set()
 
     async def health(request):
         return web.json_response({'ok': True})
 
+    async def options(request):
+        private = live.private_request(request, origin)
+        return web.json_response(bridge.options(private), headers={'Cache-Control': 'no-store'})
+
+    async def guided(ws):
+        interview = Interview()
+
+        async def read_turn(message):
+            return _input(message, interview.stage)
+
+        await _turns(ws, lambda source: engine.reply(interview, source), read_turn)
+
+    async def conversation(ws, private):
+        deadline = asyncio.get_running_loop().time() + live.SESSION_SECONDS
+        async with asyncio.timeout(min(IDLE_SECONDS, live.SESSION_SECONDS)):
+            message = await ws.receive()
+        if message.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
+            return
+        config = live.configure(message, bridge.options(private))
+        if config.brain == live.NATIVE:
+            # Native duplex streaming owns its own session and turn limits.
+            await bridge.native.run(ws, config.lang)
+            return
+        session = live.Session(bridge, config)
+        async with asyncio.timeout_at(deadline):
+            await _turns(ws, session.reply, lambda message: live.read_pcm(ws, message, MAX_PCM))
+
     async def socket(request):
         if not origin or request.headers.getall('Origin', []) != [origin]:
             raise web.HTTPForbidden()
+        is_live = request.path == '/live'
+        private = is_live and live.private_request(request, origin)
         # Leave room to return 'invalid' for a turn just over 20 seconds.
         ws = web.WebSocketResponse(max_msg_size=MAX_PCM + 65536, compress=False,
                                    heartbeat=25, timeout=3)
@@ -155,10 +186,17 @@ async def create_app(origin):
             else:
                 sessions.add(ws)
                 try:
-                    await _interview(ws, engine)
+                    if is_live:
+                        await conversation(ws, private)
+                    else:
+                        await guided(ws)
                     return ws
                 except InvalidTurn:
                     error = 'invalid'
+                except live.Unavailable:
+                    error = 'unavailable'
+                except live.ProviderError:
+                    error = 'provider'
                 except TimeoutError:
                     error = 'timeout'
                 except ConnectionError:
@@ -179,6 +217,8 @@ async def create_app(origin):
     app.on_shutdown.append(shutdown)
     app.router.add_get('/healthz', health)
     app.router.add_get('/ws', socket)
+    app.router.add_get('/live/options', options)
+    app.router.add_get('/live', socket)
     static = ROOT / 'web'
     if static.is_dir() and not static.is_symlink():
         async def index(request):
@@ -191,5 +231,6 @@ async def create_app(origin):
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', '8765'))
     origin = os.environ.get('WEB_ORIGIN', f'http://127.0.0.1:{port}')
-    host = '0.0.0.0' if Path('/.dockerenv').exists() else '127.0.0.1'
+    public_container = Path('/.dockerenv').exists() and os.environ.get('LIVE_CLOUD') != '1'
+    host = '0.0.0.0' if public_container else '127.0.0.1'
     web.run_app(create_app(origin), host=host, port=port, access_log=None)
