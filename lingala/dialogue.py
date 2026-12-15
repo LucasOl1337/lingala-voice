@@ -72,13 +72,12 @@ _REPEAT = {
 # Self-reported age only. A date, future birthday, relative's age or range
 # must not match just because it contains the number 18.
 _AGE = re.compile(
-    r"(?:(?:ee|oui) )?(?:(?:nazali na |naza na )?mbula |j ai )?"
+    r"(?:(?:naza(?:li)? na )?mbula |j ai )?"
     r"([1-9][0-9]?|1[01][0-9]|dix (?:sept|huit|neuf)|vingt|"
     r"zomi na (?:sambo|nsambo|mwambe|libwa))"
     r"(?: ans)?"
 )
-# ASR may drop the nasal onset in ntuku (tens). Require the full age frame.
-_TENS = re.compile(r"(?:(?:ee|oui) )?naza(?:li)? na mbula n?tuku (?:mibale|misato|minei|mitano)")
+
 # A correction can come even in the last open answer. Require first-person
 # evidence, not just a mention of a child's age. Don't split zomi na mwambe (18).
 _MINOR_FR = (
@@ -95,16 +94,28 @@ _UNDERAGE = re.compile(
     rf"{_TURNED} (?:naino )?(?:(?:mbula )?(?:18|zomi na mwambe) )?te|"
     rf"(?:naza(?:li)? na|{_TURNED}) mbula (?:{_MINOR_LN}|(?:18|zomi na mwambe) te))\b"
 )
-_ADULT = {
-    "nakokisi", "nakokisi mbula zomi na mwambe", "nakokisi mbula 18",
-    "je suis majeur", "je suis majeure", "j ai plus de 18 ans", "j ai plus de dix huit ans",
-}
+
+# Require a complete first-person age for spoken tens, including when ASR
+# drops the nasal onset of ntuku. Never infer adulthood from a loose fragment.
+_TENS_LN = r"mibale|misato|minei|mitano|motoba|n?sambo|mwambe|libwa"
+_UNITS_FR = r"deux|trois|quatre|cinq|six|sept|huit|neuf"
+_TEENS_FR = r"dix(?: (?:sept|huit|neuf))?|douze|treize|quatorze|quinze|seize"
+_TENS_FR = (
+    rf"(?:vingt|trente|quarante|cinquante|soixante|septante|huitante|nonante)(?: (?:et un|{_UNITS_FR}))?|"
+    rf"soixante (?:et onze|{_TEENS_FR})|quatre vingts?|quatre vingt (?:un|{_UNITS_FR}|onze|{_TEENS_FR})"
+)
+_ADULT = re.compile(
+    rf"{_TURNED}(?: mbula (?:zomi na mwambe|18))?|"
+    rf"naza(?:li)? na mbula n?tuku (?:{_TENS_LN})(?: na (?:moko|{_TENS_LN}))?|"
+    rf"je suis majeure?|j ai (?:plus de (?:18|dix huit)|{_TENS_FR}) ans"
+)
 
 
 def _adult(words: str) -> bool | None:
-    if words in _YES or _TENS.fullmatch(words) or re.sub(r"^(?:ee|oui) ", "", words) in _ADULT:
+    statement = re.sub(r"^(?:ee|oui) ", "", words)
+    if words in _YES or _ADULT.fullmatch(statement):
         return True
-    if match := _AGE.fullmatch(words):
+    if match := _AGE.fullmatch(statement):
         age = match[1]
         if age.isdigit():
             return int(age) >= 18

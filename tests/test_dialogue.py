@@ -98,6 +98,30 @@ class TestDialogue(unittest.TestCase):
                 with self.subTest(age=age):
                     self.assert_closed_without_data(interview("nandimi kosangana", age, age))
 
+    def test_complete_spoken_adult_ages(self):
+        for age in ("Nasili kokokisa", "Ee, nasili kokokisa mbula zomi na mwambe",
+                    "Nazali na mbula ntuku misato na mitano", "Nazali na mbula tuku mibale na moko",
+                    "Naza na mbula tuku mibale na mitano", "Nazali na mbula ntuku motoba",
+                    "Nazali na mbula ntuku nsambo", "Naza na mbula ntuku libwa na mwambe",
+                    "J’ai vingt-cinq ans", "J’ai trente-cinq ans", "J'ai trente ans",
+                    "Oui, j'ai quarante et un ans", "J'ai soixante ans", "J'ai soixante et onze ans",
+                    "J'ai quatre-vingts ans", "J'ai quatre-vingt-dix-sept ans", "J'ai septante ans"):
+            with self.subTest(age=age):
+                call = interview("Oui", age)
+                self.assertEqual(call.stage, "perception")
+                self.assertIs(call.result()["eligible"], True)
+
+    def test_incomplete_or_contradictory_spoken_ages_never_confirm(self):
+        for age in ("Nasili kokokisa?", "Nasili kokokisa te", "Nasili kokokisa mbula",
+                    "tuku mibale na moko", "mbula ntuku misato na mitano", "Naza na mbula tuku moko",
+                    "Nazali na mbula ntuku misato na", "Nazali na mbula ntuku misato na mitano te",
+                    "trente-cinq", "J'ai trente-cinq", "Mon frère a trente-cinq ans", "J'ai trente et ans",
+                    "J'ai vingt-cinq ans?", "J'ai trente-cinq ans ou seize", "Je n'ai pas trente ans"):
+            with self.subTest(age=age):
+                call = interview("Oui", age, age)
+                self.assertIsNot(call.result()["eligible"], True)
+                self.assert_closed_without_data(call)
+
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
                      "Nazali na mbula zomi na nsambo", "Nakokisi mbula 18 te", "Je suis mineure"):
