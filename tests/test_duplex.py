@@ -116,7 +116,7 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(config['activityHandling'], 'START_OF_ACTIVITY_INTERRUPTS')
         self.assertEqual(config['automaticActivityDetection'], {
             'disabled': False, 'startOfSpeechSensitivity': 'START_SENSITIVITY_HIGH',
-            'endOfSpeechSensitivity': 'END_SENSITIVITY_HIGH',
+            'endOfSpeechSensitivity': 'END_SENSITIVITY_LOW',
             'prefixPaddingMs': 160, 'silenceDurationMs': 260})
         self.assertEqual(setup['inputAudioTranscription'], {})
         self.assertEqual(setup['outputAudioTranscription'], {})
