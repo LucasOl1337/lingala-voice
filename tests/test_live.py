@@ -274,6 +274,40 @@ class LiveTest(unittest.IsolatedAsyncioTestCase):
         self.cloud.synthesize.assert_not_called()
         self.speech.LocalSpeech.assert_not_called()
 
+    async def test_duplex_is_negotiated_separately_and_only_on_loopback(self):
+        async def stream(ws, lang):
+            await ws.send_json({'event': 'ready'})
+            await ws.send_bytes(await ws.receive_bytes(timeout=2))
+
+        gemini = SimpleNamespace(run=AsyncMock(side_effect=stream))
+        eleven = SimpleNamespace(run=AsyncMock(side_effect=stream))
+        self.modules.update(duplex=gemini, eleven_live=eleven)
+        await self.start()
+        self.assertCountEqual((await self.options())['streams'], ['gemini-live', 'elevenlabs'])
+        for config in (dict(LOCAL, stream=True), dict(CHAT, stream=True), dict(ELEVEN, stream=True),
+                       dict(NATIVE, stream=True, cloud=False), dict(NATIVE, stream=1),
+                       dict(NATIVE, stream=True, lang='ln'), dict(NATIVE, stream=False)):
+            await self.assert_error(await self.connect(config), 'invalid')
+        gemini.run.assert_not_called()
+        eleven.run.assert_not_called()
+        for config, relay in ((NATIVE, gemini), (dict(ELEVEN, brain='gemini'), eleven)):
+            ws = await self.connect(dict(config, stream=True))
+            self.assertEqual(await ws.receive_json(timeout=2), {'event': 'ready'})
+            await ws.send_bytes(PCM[:640])
+            self.assertEqual(await ws.receive_bytes(timeout=2), PCM[:640])
+            self.assertEqual((await ws.receive(timeout=2)).type, WSMsgType.CLOSE)
+            self.assertEqual(relay.run.await_args.args[1], config['lang'])
+        self.env.clear()
+        self.assertNotIn('streams', await self.options())
+        await self.assert_error(await self.connect(dict(NATIVE, stream=True)), 'unavailable')
+        self.assert_no_cloud()
+
+    async def test_stream_never_silently_downgrades_to_turns(self):
+        await self.start()
+        for config in (NATIVE, dict(ELEVEN, brain='gemini')):
+            await self.assert_error(await self.connect(dict(config, stream=True)), 'unavailable')
+        self.assert_no_cloud()
+
     async def test_history_and_paid_turn_limit_include_speech_calls(self):
         await self.start()
         ws = await self.connect(dict(ELEVEN, brain='gemini'))
