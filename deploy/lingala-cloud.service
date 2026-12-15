@@ -1,0 +1,34 @@
+[Unit]
+Description=Lingala Voice authenticated streaming for PT and EN
+Requires=lingala-cloud.socket
+After=lingala-cloud.socket
+
+[Service]
+Type=exec
+DynamicUser=yes
+WorkingDirectory=/opt/lingala-cloud/current
+ExecStart=/opt/lingala-cloud/venv/bin/python -B -E -s -m lingala.hosted
+LoadCredentialEncrypted=voice:/etc/credstore.encrypted/lingala-cloud.cred
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SocketBindDeny=any
+UMask=0077
+MemoryMax=256M
+TasksMax=32
+LimitCORE=0
+Restart=on-failure
+RestartSec=4s
+StandardOutput=null
+StandardError=null

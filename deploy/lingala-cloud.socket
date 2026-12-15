@@ -1,0 +1,11 @@
+[Unit]
+Description=Lingala Voice authenticated streaming socket for nginx
+
+[Socket]
+ListenStream=/run/lingala-cloud.sock
+SocketUser=www-data
+SocketMode=0600
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
