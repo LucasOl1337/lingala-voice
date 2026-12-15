@@ -77,6 +77,15 @@ class TestDialogue(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(interview("Oui, nandimi", text).stage, "perception")
 
+    def test_asr_tens_require_the_whole_age_statement(self):
+        for tens in ("tuku mibale", "ntuku misato"):
+            call = interview("nandimi kosangana", "nazali na mbula " + tens)
+            self.assertEqual(call.stage, "perception")
+            for age in (tens, "nazali na mbona " + tens, "nazali na mbula " + tens + " te",
+                        "te nazali na mbula zomi na nsambo", "nazali na mbula zomi na sambo"):
+                with self.subTest(age=age):
+                    self.assert_closed_without_data(interview("nandimi kosangana", age, age))
+
     def test_under_18_and_late_corrections_close_immediately(self):
         for text in ("Te", "Non", "17", "J'ai dix-sept ans", "Oui, j’ai 17 ans",
                      "Nazali na mbula zomi na nsambo", "Nakokisi mbula 18 te", "Je suis mineure"):
