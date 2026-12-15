@@ -195,6 +195,7 @@ function fail(message = 'A conexão foi interrompida. Confira a internet e tente
 
 function guide(stage, observed) {
   el('original').open = false;
+  el('original').querySelector('summary').textContent = choice ? 'Ver original e transcrição' : 'Ver original em lingala';
   el('comparison').hidden = !choice;
   if (choice) {
     el('chosen').textContent = `“${lines[choice.id]}”`;
@@ -221,6 +222,7 @@ function displayTurn({ stage, status, prompt, heard, themes, audio: encoded }) {
   app.dataset.stage = stage;
   app.dataset.status = status;
   el('stage').textContent = stages[stage][0];
+  el('speaker').textContent = guided ? 'Entrevistador · Em português' : 'Entrevistador · Lingala';
   el('prompt').textContent = prompt;
   el('hint').textContent = hint;
   el('answer').hidden = !sentBy || (stopped && !guided);
@@ -236,8 +238,10 @@ function displayTurn({ stage, status, prompt, heard, themes, audio: encoded }) {
     age: 'Grave até 20 s ou use o exemplo: “Tenho 20 anos”.',
   }[stage] || 'Fale em lingala por até 20 s ou use um exemplo.';
   if (guided) guide(stage, observed);
-  const message = guided ? '' : repeat ? 'Vamos repetir. Responda de novo ou use um exemplo.' : tip;
-  show(done ? 'done' : 'ready', done ? '' : message);
+  let message = '';
+  if (done && guided) message = 'Na próxima conversa, compare as perguntas sobre dor e confiança.';
+  if (!done && !guided) message = repeat ? 'Vamos repetir. Responda de novo ou use um exemplo.' : tip;
+  show(done ? 'done' : 'ready', message);
   el('turn').scrollTop = 0;
   el('replay').disabled = true;
   if (audio) loadVoice(encoded);
