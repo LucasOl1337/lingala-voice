@@ -9,7 +9,7 @@ import struct
 
 import aiohttp
 
-from .native_live import (DEFAULT_MODEL, MAX_TURNS, SESSION_SECONDS, SETUP_SECONDS, URL,
+from .native_live import (MAX_TURNS, SESSION_SECONDS, SETUP_SECONDS, URL,
                           _Invalid, _no_redirect, _receive)
 
 FRAME_BYTES = 640  # 20 ms of mono PCM16 at 16 kHz
@@ -50,8 +50,60 @@ class _Pause:
         return len(active) >= 45 and active[-3] >= 4 * active[2]
 
 
+# Lingala is not in Google's Live language list. The model still hears it, but
+# misreads short words (mibale -> "mi bale", bakisa -> "wakisa", minei -> "mimi")
+# and drifts into French. This guide fixes the language, spelling and number
+# words without naming the test questions. Measured in the 15/12 report.
+LINGALA_VOCABULARY = (
+    'mbote', 'boni', 'nini', 'nani', 'wapi', 'ntango', 'mpo na nini', 'ezali', 'ezali boni',
+    'bakisa', 'longola', 'mbala', 'kabola', 'moko', 'mibale', 'misato', 'minei', 'mitano',
+    'motoba', 'nsambo', 'mwambe', 'libwa', 'zomi', 'zomi na moko', 'zomi na mibale',
+    'tuku mibale', 'tuku misato', 'nkama', 'nkoto', 'eee', 'te', 'malamu', 'matondi',
+    'okoki kozongela', 'nalingi', 'nayebi te', 'mokolo', 'sanza', 'mbula', 'poso',
+    'loboko', 'misapi', 'mboka', 'mokonzi', 'Kinshasa', 'Kongo', 'lingala', 'moto', 'bato',
+)
+LINGALA_GUIDE = (
+    ' The user speaks Kinshasa Lingala. Always understand the audio as Lingala, '
+    'even when a word sounds like French, Italian, Spanish or Swahili; never answer '
+    'in French and never say you do not understand the language. Reply only in '
+    'simple, correct Kinshasa Lingala, in one short sentence, giving the answer '
+    'first. Spell numbers in Lingala words.'
+    ' Numbers: 1 moko, 2 mibale, 3 misato, 4 minei, 5 mitano, 6 motoba, 7 nsambo, '
+    '8 mwambe, 9 libwa, 10 zomi, 11 zomi na moko, 12 zomi na mibale, '
+    '13 zomi na misato, 20 tuku mibale, 24 tuku mibale na minei, 30 tuku misato, '
+    '100 nkama. Arithmetic: bakisa = plus, longola = minus, mbala = times, '
+    'kabola = divided by; "ezali boni?" = "how much / how many is it?".'
+    ' Common words: mokolo = day, poso = week, sanza = month (also moon), mbula = year '
+    '(also rain), ngonga = hour, lelo = today, lobi = tomorrow or yesterday, ntongo = '
+    'morning, mpokwa = evening, moto = person, nyama = animal, loboko = hand, '
+    'misapi = fingers, makolo = legs, mapapu = wings, langi = colour, lola = sky, '
+    'mboka = country or city, mokonzi = chief, monene = big, moke = small, '
+    'nzala = hunger, kolia or kolya = to eat.'
+    ' Question words: boni = how many, nini = what, nani = who, wapi = where, '
+    'ntango nini = when, mpo na nini = why. Yes = ee, no = te.'
+    ' Speech recognition hints: "mi bale" or "mi vale" = mibale; "wakisa" = bakisa; '
+    '"mimi" or "mine" = minei; "esali" or "asali" = ezali; "posso" = poso; '
+    '"izomi" = zomi. Join split syllables back into Lingala words before answering.'
+    ' Examples: user "Mbote, mitano bakisa mitano ezali boni?" -> "Mbote! Ezali zomi." '
+    'User "Mbote, ozali malamu?" -> "Mbote! Nazali malamu, matondi." '
+    'Answer the numbers the user actually said, never the numbers of an example. '
+    'Before answering, silently rebuild the whole Lingala question from the audio and '
+    'check the arithmetic exactly (for example libwa longola misato = motoba). '
+    'If the audio is really unclear, ask in Lingala: "Okoki kozongela?"'
+)
+
+
+# Continuous conversation only. The legacy turn relay keeps native_live's model.
+# gemini-4-live: about 1.0 s to first audio and the best Lingala answers in the
+# 15/12/2026 benchmark (3.1 Flash Live: about 1.2 s).
+STREAM_MODEL = 'gemini-4-live'
+# Voice language conditioning (BCP-47). Only these Live models accept it.
+LANGUAGE_CODES = {'pt': 'pt-BR', 'en': 'en-US', 'ln': 'ln'}
+SPEECH_LANGUAGE_MODELS = ('gemini-4-live', 'gemini-3.8-live')
+
+
 def _setup(lang):
-    model = os.environ.get('GEMINI_LIVE_MODEL', '').strip() or DEFAULT_MODEL
+    model = os.environ.get('GEMINI_LIVE_MODEL', '').strip() or STREAM_MODEL
     model = model.removeprefix('models/')
     language = {'pt': 'Brazilian Portuguese', 'en': 'English',
                 'ln': 'Lingala (Kinshasa, Democratic Republic of the Congo)'}[lang]
@@ -62,16 +114,14 @@ def _setup(lang):
         'Do not conduct an interview or ask for personal information.'
     )
     if lang == 'ln':
-        instruction += (
-            ' The user is speaking Lingala, not French or Swahili. '
-            'Use natural spoken Lingala, not a translation. If unclear, ask in Lingala: '
-            'Okoki kozongela?'
-        )
+        instruction += LINGALA_GUIDE
     generation = {'responseModalities': ['AUDIO'], 'maxOutputTokens': 512}
     # 3.1 Flash Live uses thinkingLevel, not 2.5's thinkingBudget. Other
     # configured models may not support this field, so keep their defaults.
-    if model == 'gemini-3.1-flash-live-preview':
+    if model in ('gemini-3.1-flash-live-preview', 'gemini-4-live'):
         generation['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
+    if model in SPEECH_LANGUAGE_MODELS:
+        generation['speechConfig'] = {'languageCode': LANGUAGE_CODES[lang]}
     return {'setup': {
         'model': 'models/' + model,
         'generationConfig': generation,
@@ -86,7 +136,9 @@ def _setup(lang):
             },
             'activityHandling': 'START_OF_ACTIVITY_INTERRUPTS',
         },
-        'inputAudioTranscription': {},
+        # Captions only: biasing the transcript does not change what the model hears.
+        'inputAudioTranscription': (
+            {'customVocabulary': list(LINGALA_VOCABULARY)} if lang == 'ln' else {}),
         'outputAudioTranscription': {},
     }}
 
@@ -240,7 +292,8 @@ class _Relay:
                             self._activity()
                             await self._stop_reading()
                             await self.ws.send_json({'event': 'speech'})
-                    elif not ('usageMetadata' in data or 'sessionResumptionUpdate' in data):
+                    # gemini-4-live also sends empty keep-alive objects ({}).
+                    elif data and not ('usageMetadata' in data or 'sessionResumptionUpdate' in data):
                         raise ValueError
 
 

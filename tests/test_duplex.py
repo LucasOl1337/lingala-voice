@@ -116,6 +116,13 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('Lingala', instruction)
         self.assertIn('Kinshasa', instruction)
         self.assertNotIn('Speak only in English', instruction)
+        # Lingala guide: number words, ASR confusions and a caption vocabulary.
+        for words in ('4 minei', '"wakisa" = bakisa', 'never answer in French'):
+            self.assertIn(words, instruction.replace('\n', ' '))
+        self.assertEqual(setup['generationConfig']['speechConfig'], {'languageCode': 'ln'})
+        vocabulary = setup['inputAudioTranscription']['customVocabulary']
+        self.assertIn('mibale', vocabulary)
+        self.assertLessEqual(len(vocabulary), 100)
         await self.upload()
         await self.content(inputTranscription={'text': 'Mbote!'},
                            outputTranscription={'text': 'Mbote, ozali malamu?'}, turnComplete=True)
@@ -124,11 +131,12 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_ready_continuous_stream_and_partial_captions(self):
         setup = await self.connect(ready=False)
-        self.assertEqual(setup['model'], 'models/gemini-3.1-flash-live-preview')
+        self.assertEqual(setup['model'], 'models/gemini-4-live')
         self.assertIn('Brazilian Portuguese', setup['systemInstruction']['parts'][0]['text'])
         generation = setup['generationConfig']
         self.assertEqual(generation['responseModalities'], ['AUDIO'])
         self.assertEqual(generation['thinkingConfig'], {'thinkingLevel': 'MINIMAL'})
+        self.assertEqual(generation['speechConfig'], {'languageCode': 'pt-BR'})
         config = setup['realtimeInputConfig']
         self.assertEqual(config['activityHandling'], 'START_OF_ACTIVITY_INTERRUPTS')
         self.assertEqual(config['automaticActivityDetection'], {
@@ -168,6 +176,7 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn('English', setup['systemInstruction']['parts'][0]['text'])
         self.assertEqual(setup['model'], 'models/custom-live')
         self.assertNotIn('thinkingConfig', setup['generationConfig'])
+        self.assertNotIn('speechConfig', setup['generationConfig'])
         await self.upload()
         await self.content(inputTranscription={'text': 'Hello'}, outputTranscription={'text': 'Old'},
                            modelTurn={'parts': [part(b'ab')]})
@@ -311,6 +320,7 @@ class DuplexTest(unittest.IsolatedAsyncioTestCase):
             await self.connect()
             await self.upload()
             await self.provider.send_json({'usageMetadata': {}})
+            await self.provider.send_json({})  # gemini-4-live keep-alive
             await self.keep_streaming_until_close('timeout')
             self.assertIsNotNone(await asyncio.wait_for(self.frames.get(), 2))
             while await asyncio.wait_for(self.frames.get(), 2) is not None:

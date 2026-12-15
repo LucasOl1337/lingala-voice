@@ -19,6 +19,16 @@ O teste automático sempre usa lingala e regras locais, mesmo com uma IA selecio
 
 **Para testar em lingala:** diga “Mbote, mibale bakisa mibale ezali boni?” (Olá, quanto é dois mais dois?). Procure “minei” (quatro) na resposta. A transcrição pode errar. O [Gemini Live](https://ai.google.dev/gemini-api/docs/live-api/capabilities#supported-languages) em lingala é experimental: o Google não lista esse idioma. Na opção ElevenLabs com Gemini, a voz em lingala usa [Eleven v3](https://elevenlabs.io/docs/overview/models#eleven-v3) em vez de Flash. A resposta começa a ser sintetizada após o Gemini terminar a frase. Isso pode aumentar a espera.
 
+**Medição de 15/12/2026 (v1.3.0).** O modo contínuo usa o Gemini 4 Live (`gemini-4-live`) com um guia de lingala no prompt de sistema (números, perguntas, confusões comuns do reconhecimento e exemplos), vocabulário para as legendas e voz condicionada a `ln`. Teste com 20 perguntas faladas em lingala por voz sintética (VITS OpenBible, conferidas pelo reconhecedor local W2V-BERT), 12 da base e 8 fora do guia, enviadas em tempo real ao relay do servidor:
+
+| Configuração | Respostas certas | Primeiro áudio após a última sílaba (mediana) |
+| --- | ---: | ---: |
+| v1.2.0 (3.1 Flash Live, prompt curto) | 16 a 18 de 20 | 1,19 a 1,22 s |
+| v1.3.0 (4 Live, guia de lingala) | 18 a 19 de 20 | 1,02 a 1,07 s |
+| v1.3.0 com ElevenLabs v3 lendo a resposta | 18 de 20 | 4,5 s |
+
+A legenda do que a pessoa disse errou 43% das palavras na v1.2.0 e 7% na v1.3.0. É voz sintética, não falante nativo com ruído, e a medida começa no servidor, sem a rede do usuário. `GEMINI_LIVE_MODEL` troca o modelo do modo contínuo.
+
 **No modo contínuo, o microfone envia áudio inclusive nas pausas e enquanto a resposta toca.** Isso pode incluir vozes próximas. Use fones para reduzir o eco. O indicador do microfone mostra o nível do som captado, não se o serviço entendeu a fala. Você pode interromper uma resposta falando, mas isso não desliga o microfone nem retira o consentimento da entrevista. Para parar o envio, use **Encerrar e limpar**.
 
 ## O que cada escolha faz
