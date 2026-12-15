@@ -14,7 +14,7 @@
     "health workers"
   ],
   "mode": "demo",
-  "duration_ms": 100640,
+  "duration_ms": 98752,
   "stream_warnings": 0,
   "transcript": [
     {
@@ -22,75 +22,75 @@
       "stage": "consent",
       "text": "Mbote! Tozali kosala bolukiluki na ntina na mangwele. Kosangana ezali na bolingi na yo. Tokobomba mongongo mpe biyano na yo kaka na ordinatere oyo. Okoki koleka motuna to kotika lisolo ntango nyonso. Ondimi kosangana mpe ete tobomba yango?",
       "start_ms": 0,
-      "end_ms": 30451,
-      "planned_ms": 30451,
+      "end_ms": 29987,
+      "planned_ms": 29987,
       "interrupted": false
     },
     {
       "role": "participant",
       "stage": "consent",
       "text": "nandimi kosangana",
-      "start_ms": 30848,
-      "end_ms": 32160,
+      "start_ms": 30400,
+      "end_ms": 31712,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "age",
       "text": "Osili kokokisa mbula zomi na mwambe?",
-      "start_ms": 33664,
-      "end_ms": 38238,
-      "planned_ms": 4574,
+      "start_ms": 33472,
+      "end_ms": 38162,
+      "planned_ms": 4690,
       "interrupted": false
     },
     {
       "role": "participant",
       "stage": "age",
       "text": "nazali na mbula tuku mibale",
-      "start_ms": 38656,
-      "end_ms": 41056,
+      "start_ms": 38592,
+      "end_ms": 40992,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "perception",
       "text": "Matondi. Soki oyoki liloba mangwele, okanisaka nini?",
-      "start_ms": 42976,
-      "end_ms": 50404,
-      "planned_ms": 7428,
+      "start_ms": 42912,
+      "end_ms": 50607,
+      "planned_ms": 7695,
       "interrupted": false
     },
     {
       "role": "participant",
       "stage": "perception",
       "text": "nabangaka mangwele po na pasi",
-      "start_ms": 50848,
-      "end_ms": 53184,
+      "start_ms": 51040,
+      "end_ms": 53376,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "probe",
       "text": "Olobeli pasi. Nini etindi yo okanisa yango? Soki olingi, yebisa ngai mingi lisusu.",
-      "start_ms": 55392,
-      "end_ms": 62464,
-      "planned_ms": 11941,
+      "start_ms": 55616,
+      "end_ms": 60736,
+      "planned_ms": 11721,
       "interrupted": true
     },
     {
       "role": "participant",
       "stage": "probe",
       "text": "ndeko na ngai ayokaki pasi na loboko",
-      "start_ms": 62400,
-      "end_ms": 65600,
+      "start_ms": 60672,
+      "end_ms": 63872,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "information",
       "text": "Matondi. Mpo na bansango ya mangwele, otyelaka nani motema? Mpo na nini?",
-      "start_ms": 67936,
-      "end_ms": 78205,
+      "start_ms": 66176,
+      "end_ms": 76445,
       "planned_ms": 10269,
       "interrupted": false
     },
@@ -98,87 +98,87 @@
       "role": "participant",
       "stage": "information",
       "text": "nateyelaka monganga motema ou centre de sante",
-      "start_ms": 78592,
-      "end_ms": 81632,
+      "start_ms": 76832,
+      "end_ms": 79872,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "closing",
       "text": "Liboso tosukisa, nini mosusu olingi kobakisa?",
-      "start_ms": 83680,
-      "end_ms": 90054,
-      "planned_ms": 6374,
+      "start_ms": 81824,
+      "end_ms": 88151,
+      "planned_ms": 6327,
       "interrupted": false
     },
     {
       "role": "participant",
       "stage": "closing",
       "text": "nalingi koyeba makambo mosusu",
-      "start_ms": 90496,
-      "end_ms": 92640,
+      "start_ms": 88576,
+      "end_ms": 90720,
       "interrupted": false
     },
     {
       "role": "agent",
       "stage": "done",
       "text": "Matondi mingi mpo na ntango na yo. Tikala malamu!",
-      "start_ms": 94304,
-      "end_ms": 100396,
-      "planned_ms": 6092,
+      "start_ms": 92448,
+      "end_ms": 98506,
+      "planned_ms": 6058,
       "interrupted": false
     }
   ],
   "latency_ms": [
     {
       "stage": "consent",
-      "response": 1535.05,
-      "asr": 412.89,
-      "dialogue": 0.33,
-      "tts": 410.95
+      "response": 1791.57,
+      "asr": 487.9,
+      "dialogue": 0.25,
+      "tts": 585.19
     },
     {
       "stage": "age",
-      "response": 1951.16,
-      "asr": 546.13,
-      "dialogue": 0.04,
-      "tts": 689.92
+      "response": 1951.6,
+      "asr": 557.3,
+      "dialogue": 0.05,
+      "tts": 668.85
     },
     {
       "stage": "perception",
-      "response": 2239.1,
-      "asr": 546.13,
-      "dialogue": 0.22,
-      "tts": 981.22
+      "response": 2271.03,
+      "asr": 512.42,
+      "dialogue": 0.16,
+      "tts": 1049.35
     },
     {
       "stage": "probe",
-      "response": 2366.86,
-      "asr": 666.07,
+      "response": 2336.01,
+      "asr": 672.79,
       "dialogue": 0.05,
-      "tts": 986.61
+      "tts": 947.46
     },
     {
       "stage": "information",
-      "response": 2079.97,
-      "asr": 640.8,
-      "dialogue": 0.06,
-      "tts": 715.02
+      "response": 1982.74,
+      "asr": 627.4,
+      "dialogue": 0.05,
+      "tts": 634.94
     },
     {
       "stage": "closing",
-      "response": 1696.55,
-      "asr": 477.0,
-      "dialogue": 0.04,
-      "tts": 497.76
+      "response": 1758.94,
+      "asr": 506.48,
+      "dialogue": 0.05,
+      "tts": 541.06
     }
   ],
   "interruptions": [
     {
       "stage": "probe",
-      "speech_start_ms": 62400,
-      "cut_ms": 62464,
-      "discarded_ms": 4869
+      "speech_start_ms": 60672,
+      "cut_ms": 60736,
+      "discarded_ms": 6601
     }
   ]
 }
