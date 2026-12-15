@@ -7,8 +7,9 @@ and this conversation's sockets share state. No recording or session resume.
 import asyncio
 import base64
 from contextlib import AsyncExitStack, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
+from time import monotonic
 
 import aiohttp
 
@@ -54,11 +55,11 @@ async def _generate(client, brain, lang, history):
     key, model = brain
     language = 'Brazilian Portuguese' if lang == 'pt' else 'English'
     instruction = (
-        f'Casual voice chat. Speak only in {language}. Respond directly in one or two '
-        'short natural sentences under 30 words. No formatting. Follow corrections. '
+        f'Casual voice chat in {language} only. Give the answer first, in one short '
+        'spoken sentence of at most 12 words. No preamble or formatting. Follow corrections. '
         'Do not interview, request or repeat personal data, or assess age or consent.'
     )
-    config = {'maxOutputTokens': 256}
+    config = {'maxOutputTokens': 128}
     if model.startswith(('gemini-3-flash', 'gemini-3.1-flash-lite')):
         config['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
     elif model.startswith('gemini-2.5-flash'):
@@ -80,7 +81,7 @@ async def _generate(client, brain, lang, history):
                 raise ValueError
             for part in candidate.get('content', {}).get('parts', []):
                 if 'text' in part and not part.get('thought'):
-                    yield part['text']
+                    yield part['text'], bool(finish)
             if finish:
                 return
         raise ValueError  # Truncated stream, not an answer.
@@ -93,23 +94,38 @@ class _Answer:
     prompt: str = ''
     audio_bytes: int = 0
     closed: bool = False
+    committed: float = field(default_factory=monotonic)
+    timing: dict = field(default_factory=dict)
+
+    def mark(self, name):
+        # Durations only, relative to Scribe's commit. No session identifiers.
+        self.timing[name] = round((monotonic() - self.committed) * 1000)
 
     async def speak(self, tts, stream):
-        # Feed whole words as Gemini produces them. Flash can start synthesizing
-        # before STOP. Flush even very short responses, then request isFinal.
+        # Flash normally buffers at least 50 characters. Flush the first short
+        # phrase immediately, but don't break a word at an SSE token boundary.
         sent = 0
-        async for text in stream:
+        async for text, final in stream:
+            if text.strip() and 'firstTextMs' not in self.timing:
+                self.mark('firstTextMs')
             self.prompt += text
             if len(self.prompt) > 500:
                 raise ValueError
+            if final:
+                continue
             end = self.prompt.rfind(' ') + 1
-            if end > sent:
-                await tts.send_json({'context_id': self.context, 'text': self.prompt[sent:end]})
+            phrase = self.prompt[:end].rstrip()
+            if not sent and (phrase.endswith(('.', '!', '?', ',', ':')) or len(phrase.split()) >= 3):
+                self.mark('firstFlushMs')
+                await tts.send_json({'context_id': self.context, 'text': phrase + ' ', 'flush': True})
                 sent = end
         if not self.prompt.strip():
             raise ValueError
-        await tts.send_json({'context_id': self.context, 'text': self.prompt[sent:].strip() + ' ',
-                             'flush': True})
+        tail = self.prompt[sent:].strip()
+        if tail:
+            if not sent:
+                self.mark('firstFlushMs')
+            await tts.send_json({'context_id': self.context, 'text': tail + ' ', 'flush': True})
         self.closed = True
         await tts.send_json({'context_id': self.context, 'close_context': True})
 
@@ -125,6 +141,7 @@ class _Relay:
         self.history = []
         self.prefix = ''
         self.partial = ''
+        self.partial_at = None
 
     def timeout(self, seconds):
         self.deadline.reschedule(asyncio.get_running_loop().time() + seconds)
@@ -208,6 +225,8 @@ class _Relay:
         heard = (self.prefix + text)[-1000:]
         if kind == 'partial_transcript':
             if heard != self.partial:
+                if not self.partial:
+                    self.partial_at = monotonic()
                 self.partial = heard
                 self.timeout(IDLE_SECONDS)
                 await self.ws.send_json({'event': 'partial', 'heard': heard})
@@ -216,6 +235,9 @@ class _Relay:
         self.timeout(ANSWER_SECONDS)
         self.turns += 1
         self.answer = _Answer(str(self.turns), heard)
+        if self.partial_at is not None:
+            self.answer.timing['partialToCommitMs'] = round((self.answer.committed - self.partial_at) * 1000)
+            self.partial_at = None
         if self.turns > 1:
             await self._start_context(self.answer.context)
         stream = _generate(client, brain, self.lang, self.history + [('user', heard)])
@@ -234,6 +256,8 @@ class _Relay:
             return
         if event.get('audio'):
             pcm = base64.b64decode(event['audio'], validate=True)
+            if not answer.audio_bytes:
+                answer.mark('firstPcmMs')
             answer.audio_bytes += len(pcm)
             if (len(pcm) % 2 or answer.audio_bytes > MAX_AUDIO
                     or pcm.startswith((b'RIFF', b'ID3', b'OggS', b'fLaC'))):
@@ -245,7 +269,8 @@ class _Relay:
             prompt = ' '.join(answer.prompt.split())
             self.history = (self.history + [('user', answer.heard), ('model', prompt)])[-8:]
             self.answer = None
-            await self.ws.send_json({'event': 'turn', 'heard': answer.heard, 'prompt': prompt})
+            await self.ws.send_json({'event': 'turn', 'heard': answer.heard, 'prompt': prompt,
+                                     'timing': answer.timing})
             if self.turns == MAX_TURNS:
                 raise _Done
             self.timeout(IDLE_SECONDS)
