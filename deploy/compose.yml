@@ -1,0 +1,49 @@
+services:
+  web:
+    image: lingala-voice-web:1.1
+    pull_policy: never
+    container_name: lingala-voice
+    command: ["python", "-m", "lingala.web"]
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777
+    volumes:
+      - /opt/lingala-voice/current:/app:ro
+      - /opt/lingala-voice/models:/models:ro
+    environment:
+      PORT: "8765"
+      WEB_ORIGIN: https://lingala.symbiose.si
+      HF_HUB_OFFLINE: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "1"
+    cpus: 2
+    mem_limit: 5g
+    memswap_limit: 5g
+    # Host nginx reaches this address directly, without publishing a port.
+    networks:
+      default:
+        ipv4_address: 172.31.253.2
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      start_period: 2m
+      retries: 3
+    logging:
+      driver: local
+      options:
+        max-size: "1m"
+        max-file: "2"
+
+networks:
+  default:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.253.0/29
+          gateway: 172.31.253.1
