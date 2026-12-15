@@ -70,6 +70,10 @@ class _Relay:
         audio_time = 0
         frames = 0
         async for message in self.ws:
+            # The browser is still streaming during Gemini's close handshake.
+            # Do not turn a normal final turn into a failed write upstream.
+            if self.count >= MAX_TURNS:
+                continue
             if self.gemini is None or message.type != aiohttp.WSMsgType.BINARY:
                 raise _Invalid
             pcm = message.data
