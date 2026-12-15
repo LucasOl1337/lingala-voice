@@ -1,5 +1,6 @@
 *
 !requirements*.txt
+!requirements.lock
 !lingala/
 !lingala/*.py
 !demo/
