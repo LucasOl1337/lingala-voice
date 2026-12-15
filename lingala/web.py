@@ -1,4 +1,4 @@
-"""Turn-based, in-memory preview. Run with python -m lingala.web."""
+"""In-memory voice preview. Run with python -m lingala.web."""
 
 import asyncio
 import base64
@@ -163,8 +163,11 @@ async def create_app(origin):
         if message.type not in (WSMsgType.BINARY, WSMsgType.TEXT):
             return
         config = live.configure(message, bridge.options(private))
+        if config.stream:
+            await bridge.relays[config.voice].run(ws, config.lang)
+            return
         if config.brain == live.NATIVE:
-            # Native duplex streaming owns its own session and turn limits.
+            # Older clients use explicit utterance boundaries.
             await bridge.native.run(ws, config.lang)
             return
         session = live.Session(bridge, config)
