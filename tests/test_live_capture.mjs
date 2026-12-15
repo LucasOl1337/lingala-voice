@@ -79,6 +79,23 @@ test('listen: background noise, mains hum and isolated knocks do not start a tur
   assert.equal(mic.audio().length, 0);
 });
 
+for (const mode of ['listen', 'stream']) {
+  test(`${mode}: steady hiss and low rumble neither trigger the VAD nor get boosted`, () => {
+    const hiss = noise(1000, .002);
+    for (let i = 1; i < hiss.length; i++) hiss[i] -= .65 * hiss[i - 1];
+    for (const input of [hiss, tone(1000, .008, 120)]) {
+      const mic = microphone(mode);
+      mic.feed(input);
+      assert.equal(mic.messages.filter(m => m.first).length, 0);
+      if (mode === 'listen') assert.equal(mic.audio().length, 0);
+      else {
+        const power = mic.audio().reduce((sum, m) => sum + level(m) ** 2, 0);
+        assert.ok(Math.abs(Math.sqrt(power / 50) - rms(input)) < .00002);
+      }
+    }
+  });
+}
+
 test('listen: weak speech over a noise floor, with 800 ms to think mid-answer', () => {
   const mic = microphone('listen');
   const signal = noise(3200, .002);
