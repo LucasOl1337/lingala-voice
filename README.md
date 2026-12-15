@@ -6,7 +6,7 @@ A local Python and Pipecat interviewer asks how people think about vaccines. The
 
 ## Run the demo
 
-Use Linux x86-64 with Docker and a CPU. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
+Use Linux x86-64 with Docker. Allow space for the image and about 3.2 GiB for cached model weights. The demo needs no audio device, GPU or API key. The build and initial download need internet access. The interview itself runs with networking disabled.
 
 ```sh
 git clone https://github.com/LucasOl1337/lingala-voice.git
@@ -65,6 +65,19 @@ docker run --rm --network=none --user "$(id -u):$(id -g)" \
 
 Expect a closed interview and no call files. To supply a whole conversation, replace the last argument with the ordered paths to the answers, starting with consent and age.
 
+## Spoken controls
+
+The agent continues in Lingala. It can recognize short French switches, not translate arbitrary French. These are examples the dialogue understands **if transcribed correctly**:
+
+| Intent | Lingala | French |
+| --- | --- | --- |
+| Agree to participate | Nandimi | Oui, j’accepte |
+| Repeat the question | Zongela | Répétez |
+| Skip a qualitative question | Toleka | Je passe |
+| End the interview | Nalingi kotika lisolo | Arrêtez |
+
+An ambiguous answer to either opening check gets one clarification. An unresolved check ends the interview rather than assuming agreement. Use Ctrl+C if speech recognition misses a stop request.
+
 ## Reading the output
 
 Open `call.wav` and `call.json` together. The WAV mixes both voices, including pauses and any overlap. The JSON uses milliseconds relative to the recording for turn boundaries. The transcript shows the recognizer's hypothesis for the participant and the **planned** text for the interviewer. An `interrupted: true` prompt was not played in full.
@@ -84,6 +97,11 @@ These are application timings, not microphone-to-ear measurements. Detection use
 - **Separate listening from playback.** Waiting for a full transcription before stopping a prompt would talk over the participant. Voice activity can cut playback first. A transcript is needed only to decide what to say next.
 - **A small, explicit dialogue policy.** A finite set of prompts makes the consent and eligibility rules testable. Answers are open-ended. The policy selects a probe based on what it heard instead of generating medical explanations or advice. [Read the prompts and branching rules](lingala/dialogue.py).
 - **Keep the evidence.** The record keeps the recognizer's words, even when imperfect. A theme is a topic mention, not a judgment about vaccine acceptance. Check it against the transcript and audio before drawing conclusions.
+
+## Speech models
+
+- Recognition: [Lingala w2v-BERT 2.0](https://huggingface.co/keystats/w2v-bert-2.0-lingala) by keystats (Apache 2.0).
+- Synthesis: [VITS OpenBible Lingala](https://huggingface.co/multilingual-tts/VITS-OpenBible-Lingala) by multilingual-tts (CC BY-SA 4.0).
 
 ## Scope and data handling
 
