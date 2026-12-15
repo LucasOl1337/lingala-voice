@@ -22,6 +22,22 @@ Falar durante a reprodução corta o som para você responder. Uma interrupção
 
 O microfone é contínuo, mas nem todo modo é voz a voz em tempo real. O navegador detecta começo e fim de fala e envia blocos mono PCM16 a 16 kHz por `/live`. No roteiro e no chat por texto, a transcrição e a resposta acontecem depois da pausa. O áudio volta como WAV. No Gemini Live, o áudio de saída chega em blocos PCM16 a 24 kHz durante a geração. Use falas de até 20 segundos. Fones reduzem o risco de o microfone captar a própria resposta.
 
+## Execução local sem nuvem
+
+Em Linux x86-64, prepare o ambiente Python 3.11 com `requirements.lock` como no projeto. As dependências de voz adicionais ficam em um diretório separado, fora de `web/`. A preparação baixa os pesos uma vez. Para verificar uma cópia sem baixar, use `python tools/prepare_live_models.py "$LIVE_MODELS" --check`.
+
+```sh
+export HF_HOME="$PWD/models" LIVE_MODELS="$PWD/models/live"
+python -m lingala.speech
+uv pip install --python "$(command -v python)" --target "$PWD/.venv/live" --no-deps --only-binary=:all: -r requirements-live.txt
+python tools/prepare_live_models.py "$LIVE_MODELS"
+export PYTHONPATH="$PWD/.venv/live" HF_HUB_OFFLINE=1 LIVE_CLOUD=0
+LIVE_TEST_MODELS=1 LINGALA_TEST_MODELS=1 python -m unittest discover -s tests -v
+python -m lingala.web
+```
+
+Abra `http://127.0.0.1:8765/live.html`. Não exponha esta instância na rede. Os complementos de PT e EN usam Whisper small, Piper cadu e LJSpeech. Pesos e bibliotecas não são incluídos no repositório. Antes de redistribuir binários ou modelos, confira as licenças específicas dos componentes, incluindo Piper e a distribuição do FFmpeg.
+
 ## Operação
 
 A API original `/ws` e a CLI são independentes. `GET /live/options` informa os idiomas e provedores configurados sem retornar credenciais. Presença na lista não comprova saldo ou permissão para gerar uma resposta. O servidor verifica a origem e a combinação solicitada. O cliente precisa autorizar terceiros a cada nova sessão externa. O servidor público deve rodar sem chaves, sem acesso externo e sem `LIVE_CLOUD`.
