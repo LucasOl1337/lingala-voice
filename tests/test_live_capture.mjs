@@ -28,6 +28,7 @@ function microphone(mode, rate = 16000, meter = true) {
   function feed(input) {
     for (let i = 0; i < input.length; i += 128) {
       const block = input.subarray(i, i + 128);
+      globalThis.currentTime = 3 + samples / rate;
       samples += block.length;
       assert.equal(mic.process([[block]]), true);
     }
@@ -148,6 +149,17 @@ test('stream: no gate, repeated first/last are local, no stop at 20 s', () => {
   assert.ok(last[0].at >= 900 && last[0].at <= 1000 && last[1].at > 21340);
   assert.equal(mic.messages.length, 21740 / 20);
   assert.ok(mic.messages.every(m => m.pcm.byteLength === 640));
+});
+
+test('stream: only last timestamps the final voice block in AudioContext time, not the pause', () => {
+  const rate = 44100;
+  const mic = microphone('stream', rate);
+  const input = new Float32Array(rate * .68);
+  for (let i = 0; i < rate * .3; i++) input[i] = .1 * Math.sin(2 * Math.PI * 200 * i / rate);
+  mic.feed(input);
+  const last = mic.messages.find(m => m.last);
+  assert.ok(Math.abs(last.voiceEnd - 3.3) < 1 / rate);
+  assert.ok(mic.messages.every(m => m.last || !('voiceEnd' in m)));
 });
 
 test('stream: boost quiet voice only, meter the original input, no clipping on a loud switch', () => {
