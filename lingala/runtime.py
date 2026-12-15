@@ -7,6 +7,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from time import monotonic
 
+import numpy as np
+
 from .audio import BLOCK, ENDPOINT, MAX_SECONDS, MS, SAMPLES, SILENCE, Duplex
 from .dialogue import Interview
 from .pipeline import RATE, approved, voice_pipeline
@@ -22,6 +24,17 @@ def read_pcm(path: Path) -> bytes:
         if len(data) != 2 * f.getnframes():
             raise ValueError(f"Truncated WAV: {path}")
         return data
+
+
+def overlap_start(prompt: bytes) -> int:
+    """Choose a voiced stretch near mid-prompt for the synthetic speaker's cue."""
+    blocks = len(prompt) // BLOCK
+    samples = np.frombuffer(prompt[:blocks * BLOCK], '<i2').reshape(blocks, SAMPLES)
+    energy = np.mean(samples.astype(float) ** 2, axis=1)
+    # Prefer sustained audio over a peak just before a pause. Only the demo
+    # source uses this cue. VAD on the input stream alone stops playback.
+    return max(range(blocks // 3, 2 * blocks // 3),
+               key=lambda i: energy[i:i + 8].min(), default=0)
 
 
 async def play_files(device, files, demo):
@@ -40,7 +53,7 @@ async def play_files(device, files, demo):
                 data = files[number - 1]
                 prompt_blocks = (len(device.prompt.pcm) + BLOCK - 1) // BLOCK
                 # The demo participant talks early. No signal to stop the agent.
-                begin = int(prompt_blocks * 0.58) if demo and number == 4 else prompt_blocks + 10
+                begin = overlap_start(device.prompt.pcm) if demo and number == 4 else prompt_blocks + 10
                 offset = -begin
             i = offset * BLOCK
             if 0 <= i < len(data):

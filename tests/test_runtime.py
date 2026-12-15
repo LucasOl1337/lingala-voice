@@ -12,13 +12,17 @@ from unittest.mock import patch
 
 from lingala.audio import BLOCK, ENDPOINT, MS, SILENCE, Duplex, mix
 from lingala.pipeline import Reply
-from lingala.runtime import call, check_output, read_pcm
+from lingala.runtime import call, check_output, overlap_start, read_pcm
 
 VOICE = b'\x21\x05' * (BLOCK // 2)
 BOT = b'\x02\x13' * (BLOCK // 2)
 
 
 class DuplexTests(unittest.TestCase):
+    def test_demo_cue_does_not_land_in_a_natural_pause(self):
+        prompt = SILENCE * 20 + BOT * 8 + SILENCE * 32
+        self.assertEqual(overlap_start(prompt), 20)
+
     def test_playback_stops_before_endpoint_and_mix_has_no_tail(self):
         turns = []
         prompt = Reply('question', 'probe', False, True, BOT * 50)
