@@ -9,7 +9,7 @@ const { JSDOM } = require('jsdom');
 const origin = 'https://lingala.symbiose.si';
 const native = 'gemini-live', eleven = 'elevenlabs';
 const local = { languages: ['ln', 'pt', 'en'], voices: ['local'], brains: ['rules'] };
-const access = authorized => ({ streams: [native, eleven], authorized });
+const access = authorized => ({ streams: [native, eleven], streamLanguages: ['pt', 'en', 'ln'], authorized });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const file = name => readFileSync(resolve(__dirname, '../web', name), 'utf8');
 const response = (data, status = 200) => ({ ok: status === 200, status, json: async () => data });
@@ -124,6 +124,17 @@ test('PT, LN e EN: ambos os menus funcionam antes da liberação e conservam a e
   assert.equal(requests.at(-1).method, 'DELETE');
   assert(!$('code').closest('[hidden]'));
   assert(!$('cloud').checked && $('start').disabled);
+});
+
+test('Servidor antigo não aceita LN na nuvem mesmo com acesso liberado', async t => {
+  const { $, select } = await page(t, { get: response({ streams: [native, eleven], authorized: true }) });
+  select('lang', 'ln');
+  for (const voice of [native, eleven]) {
+    select('voice', voice);
+    assert($('cloud').disabled && $('start').disabled);
+  }
+  select('lang', 'en');
+  assert(!$('cloud').disabled);
 });
 
 test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por escolha', async t => {

@@ -48,7 +48,9 @@ export function selection(auto) {
 }
 
 function unlocked(voice) {
-  return access?.authorized === true && access.streams.includes(voice);
+  const available = access?.streamLanguages ?? ['pt', 'en'];
+  return access?.authorized === true && access.streams.includes(voice) &&
+    Array.isArray(available) && available.includes(lang.value);
 }
 
 function limit(select, available) {
