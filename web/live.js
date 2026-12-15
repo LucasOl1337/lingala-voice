@@ -44,6 +44,13 @@ function meter(rms, label) {
   if (signal && signal.textContent !== text) signal.textContent = text;
 }
 
+function latency(seconds) {
+  const label = el('latency');
+  if (!label) return;
+  label.hidden = !(seconds > 0 && seconds < 90);
+  label.textContent = label.hidden ? '' : `Resposta em ~${seconds.toFixed(1).replace('.', ',')} s`;
+}
+
 function stopTracks(stream) {
   for (const track of stream.getTracks()) {
     track.onended = null;
@@ -126,6 +133,8 @@ class Conversation {
   }
 
   releaseMic() {
+    this.timing = null;
+    latency();
     if (!this.auto) meter(0, 'Mic desligado');
     if (this.stream) stopTracks(this.stream);
     this.mic?.disconnect();
@@ -192,12 +201,15 @@ class Conversation {
       if (!this.sources.size) after();
     };
     this.skip = () => {
+      this.timing = null;
+      latency();
       this.cut();
       if (this.receiving) this.muted = true;
       after();
     };
     const at = Math.max(this.audio.currentTime, this.until);
     source.start(at);
+    if (this.timing) this.measure(buffer.getChannelData(0), at);
     this.until = at + buffer.duration;
     if (app.dataset.state !== 'playing' || el('status').textContent !== message) show('playing', message);
   }
@@ -206,7 +218,7 @@ class Conversation {
     show('listening', this.duplex ? 'Microfone ligado. Pode falar.' : 'Microfone ligado. Pode falar por até 20 s.');
   }
 
-  speak({ first, pcm, last, full, rms }) {
+  speak({ first, pcm, last, full, rms, voiceEnd }) {
     if (this.closed || this.final) return;
     if (Number.isFinite(rms)) meter(rms);
     if (!pcm) return;
@@ -217,6 +229,7 @@ class Conversation {
       this.send(pcm);
       if (first) this.bargeIn(true);
       if (last && app.dataset.state === 'speaking') {
+        if (this.timing) this.timing.voiceEnd = voiceEnd;
         this.overlap = false;
         this.awaitingReply = true;
         show('waiting', 'Aguardando resposta. Pode continuar falando.');
@@ -294,11 +307,38 @@ class Conversation {
   // ou ainda estar gerando durante uma lacuna entre blocos.
   bargeIn(local) {
     const state = app.dataset.state;
+    latency();
+    if (local || this.receiving || this.sources.size) {
+      const simple = local && !this.receiving && !this.sources.size && !this.awaitingReply && !this.muted;
+      this.timing = simple && el('latency') ? { power: 0, count: 0 } : null;
+    }
     if (this.receiving) this.muted = this.barged = true;
     if (local) this.overlap = this.awaitingReply;
     this.cut();
     if (local) show('speaking', 'Ouvindo…');
     else if (state !== 'speaking' && state !== 'waiting') show('waiting', 'Fala detectada. Pode continuar.');
+  }
+
+  // Mesma base de tempo do worklet, incluindo a pausa do VAD, sem estimar
+  // a latência do dispositivo. Desprezar silêncio inicial em janelas de 10 ms.
+  measure(samples, at) {
+    const t = this.timing;
+    if (!Number.isFinite(t.voiceEnd) || t.voiceEnd < 0 || t.voiceEnd >= at) {
+      this.timing = null;
+      return;
+    }
+    if (at > this.until) t.power = t.count = 0;
+    const size = this.rate / 100;
+    for (let i = 0; i < samples.length; i++) {
+      t.power += samples[i] ** 2;
+      if (++t.count < size) continue;
+      if (t.power >= size * .003 ** 2) {
+        latency(at + (i + 1 - size) / this.rate - t.voiceEnd);
+        this.timing = null;
+        return;
+      }
+      t.power = t.count = 0;
+    }
   }
 
   streamEvent({ event, rate = 24000, heard, prompt }) {
@@ -315,13 +355,18 @@ class Conversation {
     if (event === 'speech') return this.bargeIn(false);
     if (event === 'partial') {
       // A transcrição pode chegar depois do áudio. Não é sinal de interrupção.
+      if (!this.receiving) latency();
       if (heard && !this.barged) display({ stage: 'chat', status: 'active', prompt: '', heard }, true);
       return;
     }
-    if (event === 'interrupted') this.cut();
-    else if (event === 'turn') {
+    if (event === 'interrupted') {
+      latency();
+      this.cut();
+    } else if (event === 'turn') {
+      if (!this.receiving) latency();
       if (!this.barged) display({ stage: 'chat', status: 'active', prompt, heard }, true);
     } else return this.fail(errors.invalid);
+    this.timing = null;
     this.replies++;
     if (event === 'turn' && !this.barged) this.awaitingReply = false;
     if (!this.sources.size && !this.awaitingReply && app.dataset.state !== 'speaking') this.listen();
@@ -337,6 +382,7 @@ class Conversation {
     this.awaitingReply = false;
     if (!this.receiving) {
       this.receiving = true;
+      if (this.duplex) latency();
       clearTimeout(this.timer);
       if (!this.duplex && this.sent < 12) this.node.port.postMessage('listen');
     }

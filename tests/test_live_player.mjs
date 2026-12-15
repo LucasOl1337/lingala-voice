@@ -16,7 +16,7 @@ for (const [, id] of (await readFile(new URL('../web/live.html', import.meta.url
     insertRow() { return { dataset: {}, append() {}, insertCell() { return {}; } }; },
   });
 }
-for (const id of ['level', 'signal', 'device']) elements.set(id, {});
+for (const id of ['level', 'signal', 'device', 'latency']) elements.set(id, {});
 const app = el('app').dataset;
 const state = expected => assert.equal(app.state, expected, el('status').textContent);
 globalThis.document = globalThis.window = {
@@ -214,6 +214,100 @@ test('speech remoto antes do first local não descarta a primeira resposta', asy
   frame({ first: true });
   await block();
   frame({ last: true });
+  state('playing');
+  await turn();
+  audio.sources[0].onended();
+  state('listening');
+});
+
+const signal = size => receive(new Int16Array(size).fill(1024).buffer);
+
+test('tempo do fim detectado ao sinal programado inclui VAD, fila e silêncio inicial', async t => {
+  await start(t);
+  await ready();
+  frame({ first: true });
+  audio.currentTime = 1.5;
+  frame({ last: true, voiceEnd: 1.2 });
+  audio.currentTime = 2;
+  await receive(new Int16Array(2400).fill(32).buffer); // 100 ms abaixo de .003 RMS
+  await signal(120);
+  const label = el('latency');
+  assert.ok(label.hidden);
+  await signal(120); // janela de 10 ms atravessa dois blocos
+  assert.equal(label.textContent, 'Resposta em ~0,9 s');
+  assert.equal(label.hidden, false);
+  audio.currentTime = 3;
+  await signal(240);
+  await turn();
+  assert.equal(label.textContent, 'Resposta em ~0,9 s');
+  frame({ first: true });
+  assert.ok(label.hidden && !label.textContent);
+  frame({ last: true, voiceEnd: 2.7 });
+  await signal(240);
+  assert.ok(label.hidden, 'interrupção de áudio ainda enfileirado');
+});
+
+test('tempo oculto se há retomada, interrupted, áudio prematuro ou timestamp ausente', async t => {
+  await start(t, eleven);
+  await ready(16000);
+  const label = el('latency');
+  frame({ first: true });
+  frame({ last: true, voiceEnd: .7 });
+  frame({ first: true });
+  frame({ last: true, voiceEnd: .7 });
+  await signal(160);
+  assert.ok(label.hidden);
+  await receive({ event: 'interrupted' });
+  frame({ first: true });
+  await signal(160);
+  frame({ last: true, voiceEnd: .7 });
+  assert.ok(label.hidden);
+  await receive({ event: 'interrupted' });
+  frame({ first: true });
+  frame({ last: true });
+  await signal(160);
+  assert.ok(label.hidden);
+  await receive({ event: 'interrupted' });
+  frame({ first: true });
+  frame({ last: true, voiceEnd: .7 });
+  await signal(160);
+  assert.equal(label.textContent, 'Resposta em ~0,3 s');
+  el('skip').onclick();
+  assert.ok(label.hidden && !label.textContent);
+});
+
+test('tempo não é enviado nem repetido em turno sem VAD ou com relógio incoerente', async t => {
+  await start(t);
+  await ready();
+  const label = el('latency');
+  frame({ first: true });
+  frame({ last: true, voiceEnd: .7 });
+  await signal(240);
+  await turn();
+  audio.sources[0].onended();
+  assert.equal(label.hidden, false);
+  await signal(240);
+  assert.ok(label.hidden);
+  await turn();
+  audio.sources[1].onended();
+  frame({ first: true });
+  frame({ last: true, voiceEnd: 10 });
+  await signal(240);
+  assert.ok(label.hidden);
+  assert.ok(socket.sent.slice(1).every(b => b instanceof ArrayBuffer && b.byteLength === 640));
+});
+
+test('HTML anterior sem diagnóstico e sem seletor de mic continua funcional', async t => {
+  for (const id of ['level', 'signal', 'latency', 'device']) {
+    const old = el(id);
+    elements.delete(id);
+    t.after(() => elements.set(id, old));
+  }
+  await start(t);
+  await ready();
+  frame({ first: true, rms: .1 });
+  frame({ last: true, voiceEnd: .7 });
+  await signal(240);
   state('playing');
   await turn();
   audio.sources[0].onended();
