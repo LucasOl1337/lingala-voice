@@ -10,7 +10,9 @@ A local Python and Pipecat interviewer asks how people think about vaccines. Par
 
 ## Browser voice lab
 
-Open **Conversa ao vivo** at `/live.html` for a hands-free test in Lingala, Brazilian Portuguese or English. **Teste automático** runs a synthetic Lingala interview without microphone access. The original Portuguese guide at `/` still sends known Lingala recordings. It does not translate arbitrary speech. See [the browser guide, provider matrix and privacy boundaries](docs/live.md).
+On the [public voice lab](https://lingala.symbiose.si/live.html), **Teste automático** runs a synthetic Lingala interview without a microphone. Neither this test nor **Local** with **Entrevista com regras** requires a code. On the site, **Local** means the app server processes the audio, not your device. For offline use after setup, run the [server on your own computer](docs/live.md#execução-local-sem-nuvem) or use the CLI demo below.
+
+For live AI chat in Brazilian Portuguese or English, you can select **Gemini Live** or **ElevenLabs** with **Livre com Gemini** before unlocking access. Starting a conversation requires private access and your permission to send data to third parties each time. Lingala uses only the local interview. The Portuguese guide at `/` sends known Lingala recordings, not translations of arbitrary speech. See the [browser guide and provider matrix](docs/live.md).
 
 ## Run the demo
 
