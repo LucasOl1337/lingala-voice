@@ -12,10 +12,12 @@ O teste automático sempre usa lingala e regras locais, mesmo com uma IA selecio
 
 ## Conversa livre no site público
 
-1. **Escolha antes de liberar o acesso.** A página abre em Português com Gemini Live. Em Português ou Inglês, mude **Voz e transcrição** ou **Conversa**. O outro menu acompanha a escolha: **Gemini Live** nos dois menus ou **ElevenLabs** com **Livre com Gemini**. Em Lingala só há entrevista local com regras.
+1. **Escolha antes de liberar o acesso.** A página abre em Português com Gemini Live. Em Lingala, Português ou Inglês, mude **Voz e transcrição** ou **Conversa**. O outro menu acompanha a escolha: **Gemini Live** nos dois menus ou **ElevenLabs** com **Livre com Gemini**. Para a entrevista, escolha **Local**.
 2. **Libere o acesso.** Se solicitado, preencha **Código privado** e clique em **Liberar IA**. Escolher ou liberar uma IA não inicia a transmissão. Sem acesso, os testes locais continuam disponíveis.
 3. **Autorize cada conversa.** Confira quem recebe o áudio e o texto, marque a autorização de envio a terceiros e clique em **Iniciar com microfone**. Se mudar a seleção, confirme novamente. Aguarde “Microfone ligado. Pode falar.”
 4. **Encerre a conversa** com **Encerrar e limpar**. Isso não revoga o acesso às IAs. Para revogá-lo antes que expire, use **Sair** ao voltar aos menus.
+
+**Para testar em lingala:** diga “Mbote, mibale bakisa mibale ezali boni?” (Olá, quanto é dois mais dois?). Procure “minei” (quatro) na resposta. A transcrição pode errar. O [Gemini Live](https://ai.google.dev/gemini-api/docs/live-api/capabilities#supported-languages) em lingala é experimental: o Google não lista esse idioma. Na opção ElevenLabs com Gemini, a voz em lingala usa [Eleven v3](https://elevenlabs.io/docs/overview/models#eleven-v3) em vez de Flash. A resposta começa a ser sintetizada após o Gemini terminar a frase. Isso pode aumentar a espera.
 
 **No modo contínuo, o microfone envia áudio inclusive nas pausas e enquanto a resposta toca.** Isso pode incluir vozes próximas. Use fones para reduzir o eco. O indicador do microfone mostra o nível do som captado, não se o serviço entendeu a fala. Você pode interromper uma resposta falando, mas isso não desliga o microfone nem retira o consentimento da entrevista. Para parar o envio, use **Encerrar e limpar**.
 
@@ -37,21 +39,21 @@ As sessões web ficam em memória e o aplicativo não cria arquivos de entrevist
 A interface só oferece a IA hospedada na origem exata `https://lingala.symbiose.si`. O proxy do domínio deve preservar `Host` e `Origin` e separar dois serviços:
 
 - **Entrevista local (`lingala.web`):** `GET /live/options` lista as opções locais, sem `streams`. O WebSocket `/live` atende a entrevista e o teste automático. O guia em `/` usa `/ws`. Esse serviço funciona sem provedores externos.
-- **IA hospedada (`lingala.hosted`):** apenas `/live/access` e `/live/cloud` vão para este serviço. Em `/live/access`, `GET` consulta o estado do acesso (`authorized`) e as vozes contínuas (`streams`), `POST` com código válido abre uma sessão temporária e `DELETE` a revoga. A lista de vozes não indica autorização. O WebSocket `/live/cloud` exige acesso válido e só aceita os dois pares contínuos abaixo, com autorização explícita a cada conexão.
+- **IA hospedada (`lingala.hosted`):** apenas `/live/access` e `/live/cloud` vão para este serviço. Em `/live/access`, `GET` consulta o estado do acesso (`authorized`), as vozes contínuas (`streams`) e os idiomas dessas vozes (`streamLanguages`), `POST` com código válido abre uma sessão temporária e `DELETE` a revoga. A lista de vozes não indica autorização. O WebSocket `/live/cloud` exige acesso válido e só aceita os dois pares contínuos abaixo, com autorização explícita a cada conexão.
 
 Na **instância privada em loopback** com nuvem opcional, o próprio `GET /live/options` pode incluir `streams` com as vozes contínuas disponíveis. Nesse caso a conexão usa `/live`, não `/live/cloud`.
 
 Com autorização explícita para a sessão, envie uma destas configurações como primeira mensagem do WebSocket, antes de qualquer áudio. Em ambas, `lang` aceita `pt` ou `en`.
 
 ```json
-{"lang":"pt","voice":"gemini-live","brain":"gemini-live","cloud":true,"stream":true}
+{"lang":"ln","voice":"gemini-live","brain":"gemini-live","cloud":true,"stream":true}
 ```
 
 ```json
-{"lang":"en","voice":"elevenlabs","brain":"gemini","cloud":true,"stream":true}
+{"lang":"ln","voice":"elevenlabs","brain":"gemini","cloud":true,"stream":true}
 ```
 
-O servidor confere a disponibilidade de novo. Se o par não estiver mais disponível, responde `unavailable` e fecha a conexão, sem trocar de provedor ou passar para turnos. Combinações inválidas ou valores como `stream: false` e `cloud: 1` geram `invalid`.
+No site, os dois exemplos aceitam `ln`, `pt` ou `en`. Na instância privada em loopback, a voz contínua continua limitada a `pt` e `en`. O servidor confere a disponibilidade de novo. Se o par não estiver mais disponível, responde `unavailable` e fecha a conexão, sem trocar de provedor ou passar para turnos. Combinações inválidas ou valores como `stream: false` e `cloud: 1` geram `invalid`.
 
 ### Com `stream: true`
 
@@ -61,7 +63,7 @@ O evento `partial` pode antecipar a transcrição. Em `interrupted`, descarte o 
 
 ### Sem `stream`
 
-Só o WebSocket `/live` aceita este modo, inclusive para clientes antigos do Gemini Live na instância privada. O navegador delimita cada fala de até 20 segundos com `{"action":"end"}`. A resposta vem em WAV no roteiro e no chat por turnos, ou em blocos PCM no Gemini Live. Não envie `stream` para entrevistas, voz local, Grok ou lingala.
+Só o WebSocket `/live` aceita este modo, inclusive para clientes antigos do Gemini Live na instância privada. O navegador delimita cada fala de até 20 segundos com `{"action":"end"}`. A resposta vem em WAV no roteiro e no chat por turnos, ou em blocos PCM no Gemini Live. Não envie `stream` para entrevistas, voz local ou Grok.
 
 ## Execução local sem nuvem
 
