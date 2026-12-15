@@ -1,0 +1,220 @@
+"""A short Lingala interview. One in-memory instance per call, no I/O."""
+
+import re
+import unicodedata
+
+
+OPENING = (
+    "Mbote! Tozali kosala bolukiluki na ntina na mangwele. "
+    "Kosangana ezali na bolingi na yo. "
+    "Tokobomba mongongo mpe biyano na yo kaka na ordinatere oyo. "
+    "Okoki koleka motuna to kotika lisolo ntango nyonso. "
+    "Ondimi kosangana mpe ete tobomba yango?"
+)
+AGE = "Osili kokokisa mbula zomi na mwambe?"
+PERCEPTION = "Matondi. Soki oyoki liloba mangwele, okanisaka nini?"
+INFORMATION = "Matondi. Mpo na bansango ya mangwele, otyelaka nani motema? Mpo na nini?"
+CLOSING = "Liboso tosukisa, nini mosusu olingi kobakisa?"
+GOODBYE = "Matondi mingi mpo na ntango na yo. Tikala malamu!"
+STOPPED = "Totiki awa. Tokobomba eloko te. Matondi, tikala malamu!"
+
+
+def _normalize(text: str) -> str:
+    # Only for matching. Do not strip arbitrary noise, signs or question marks
+    # to turn an uncertain answer (e.g. 'oui?') into an affirmative.
+    text = unicodedata.normalize("NFD", text.casefold())
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = text.replace("ɛ", "e").replace("ɔ", "o")
+    text = re.sub(r"\.{2,}", "…", text)
+    text = re.sub(r"(?<=[a-z])-(?=[a-z])", " ", text)
+    return re.sub(r"[\s,.'’!]+", " ", text).strip()
+
+
+# An affirmative must match the entire utterance. In particular, neither a
+# 'yes' prefix nor the absence of a detected negative is sufficient.
+_YES = {"ee", "oui"}
+_CONSENT = {"nandimi", "nandimi kosangana", "j accepte", "je consens", "je suis d accord"}
+_NO = re.compile(r"\b(te|non|pas|jamais|naboyi|je refuse|je decline)\b")
+_UNSURE = {"nayebi te", "je ne sais pas", "je sais pas", "je ne suis pas sur", "je ne suis pas sure"}
+_STOP = re.compile(
+    r"\b(stop|arrete[rz]?|annule[rz]?|je me retire|je retire mon (?:accord|consentement)|"
+    r"je (?:ne )?veux (?:plus|pas (?:participer|continuer))|efface[rz]?|arretons|"
+    r"ne (?:gardez|garde|conservez|enregistrez) pas|"
+    r"botika|tika|totika|natiki|tosuka|tosukisa|tokata|nalingi (?:kotika|kosuka)|"
+    r"nalingi (?:lisusu )?(?:(?:kokoba|kosangana|koloba|kosolola) (?:lisusu )?)?te|"
+    r"nandimi (?:lisusu )?te|(?:ko|bo)bomba .*te)\b"
+)
+_SKIP = {
+    "leka", "toleka", "toleka motuna oyo", "motuna mosusu", "nalingi koyanola te",
+    "passe", "passez", "je passe", "je passe cette question", "suivant", "question suivante",
+    "je ne veux pas repondre", "je prefere ne pas repondre",
+}
+_REPEAT = {
+    "zongela", "zongela motuna", "zongela naino", "okoki kozongela motuna",
+    "loba lisusu", "nayoki te", "repete", "repetez", "pardon",
+}
+
+# Self-reported age only. A date, future birthday, relative's age or range
+# must not match just because it contains the number 18.
+_AGE = re.compile(
+    r"(?:(?:ee|oui) )?(?:(?:nazali na |naza na )?mbula |j ai )?"
+    r"([1-9][0-9]?|1[01][0-9]|dix (?:sept|huit|neuf)|vingt|"
+    r"zomi na (?:sambo|nsambo|mwambe|libwa)|ntuku (?:mibale|misato|minei|mitano))"
+    r"(?: ans)?"
+)
+_UNDERAGE = re.compile(
+    r"\b(?:je suis mineure?|je (?:ne suis|suis) pas majeure?|nazali mwana|"
+    r"j ai moins de (?:18|dix huit) ans|j ai (?:[1-9]|1[0-7]|seize|dix sept) ans|"
+    r"nakokisi (?:mbula )?(?:18|zomi na mwambe) te|"
+    r"(?:nazali|naza) na mbula (?:[1-9]|1[0-7]|zomi na (?:motoba|n?sambo)))\b"
+)
+_ADULT = {
+    "nakokisi", "nakokisi mbula zomi na mwambe", "nakokisi mbula 18",
+    "je suis majeur", "je suis majeure", "j ai plus de 18 ans", "j ai plus de dix huit ans",
+}
+
+
+def _adult(words: str) -> bool | None:
+    if words in _YES or re.sub(r"^(?:ee|oui) ", "", words) in _ADULT:
+        return True
+    if match := _AGE.fullmatch(words):
+        age = match[1]
+        if age.isdigit():
+            return int(age) >= 18
+        return age not in {"dix sept", "zomi na sambo", "zomi na nsambo"}
+    return None
+
+
+# Topic labels denote mentions only, not agreement, sentiment or medical facts.
+# The same evidence chooses the probe and tags the verbatim responses.
+_TOPICS = {
+    "pain": (r"pasi|douleurs?|mal au bras", "Olobeli pasi. Nini etindi yo okanisa yango?"),
+    "fear": (r"bobangi|kobanga|nabangaka|nabangi|peur|crainte", "Nini etindi yo olobela kobanga?"),
+    "trust": (r"confiance|mefiance|natyelaka .+ motema", "Mpo na yo, kotyela moto motema elimboli nini?"),
+    "cost": (r"mbongo|ntalo|talo|prix|cout|cher", "Olobeli ntalo. Yebisa ngai ndenge ezali epai na bino."),
+    "protection": (r"kobatela|ebatelaka|protection|protege", "Olobeli kobatela. Okanisi nini mpo na yango?"),
+    "side effects": (r"effets? (?:secondaires?|indesirables?)", "Oyoki nini mpo na makambo oyo ekoki koya sima ya mangwele?"),
+    "health workers": (r"monganga|minganga|medecin|infirmiere?", "Olobeli minganga. Masolo nini oyokaka epai na bango?"),
+}
+
+
+def _mentions(words: str):
+    for topic, (pattern, question) in _TOPICS.items():
+        if re.search(rf"\b(?:{pattern})\b", words):
+            yield topic, question
+
+
+def _probe(words: str) -> str:
+    if words in _UNSURE:
+        return "Likambo te. Olingi koyeba nini na ntina na mangwele?"
+    question = next((q for _, q in _mentions(words)), "Nini etindi yo okanisa bongo?")
+    return question + " Soki olingi, yebisa ngai mingi lisusu."
+
+
+class Interview:
+    """Call start(), then respond() once per final transcript, including silence."""
+
+    def __init__(self):
+        self.stage = "consent"
+        self._status = "in_progress"
+        self._consent = None
+        self._eligible = None
+        self._answers: dict[str, str] = {}
+        self._prompt = ""
+        self._retried = False
+
+    @property
+    def done(self) -> bool:
+        return self.stage == "done"
+
+    def start(self) -> str:
+        if not self.done and not self._prompt:
+            self._prompt = OPENING
+        return self._prompt
+
+    def _ask(self, stage: str, prompt: str) -> str:
+        self.stage, self._prompt = stage, prompt
+        self._retried = False
+        return prompt
+
+    def _finish(self, status: str) -> str:
+        self._status = status
+        self._ask("done", "")
+        if status == "completed":
+            return GOODBYE
+        self._answers.clear()
+        return STOPPED
+
+    def _repeat(self, prefix: str = "") -> str:
+        if self._retried:
+            return self._finish("unconfirmed" if self.stage in ("consent", "age") else "incomplete")
+        self._retried = True
+        return prefix + self._prompt
+
+    def _gate(self, words: str) -> str:
+        if self.stage == "consent":
+            if _NO.search(words):
+                self._consent = False
+                return self._finish("declined")
+            statement = re.sub(r"^(?:ee|oui) ", "", words)
+            if words in _YES or statement in _CONSENT:
+                self._consent = True
+                return self._ask("age", AGE)
+        else:
+            self._eligible = _adult(words)
+            if self._eligible is False or _NO.search(words):
+                self._eligible = False
+                return self._finish("ineligible")
+            if self._eligible is True:
+                return self._ask("perception", PERCEPTION)
+        return self._repeat("Limbisa, nasosoli malamu te. ")
+
+    def respond(self, text: str) -> str:
+        """Return the next prompt or the final spoken goodbye. Never reopen a call."""
+        if self.done:
+            return ""
+        words = _normalize(text)
+        if _STOP.search(words) or words in {"naboyi", "je refuse"}:
+            self._consent = False
+            return self._finish("declined" if self.stage == "consent" else "withdrawn")
+        if _UNDERAGE.search(words):
+            self._eligible = False
+            return self._finish("ineligible")
+        if not self._prompt:
+            return self.start()  # Never accept an unsolicited yes before disclosure.
+        command = words.rstrip("?").removesuffix(" s il vous plait").strip()
+        if not any(c.isalnum() for c in words) or command in _REPEAT:
+            return self._repeat()
+        if self.stage in ("consent", "age"):
+            if command in _SKIP:
+                return self._finish("unconfirmed")
+            if words in _UNSURE:
+                return self._repeat()
+            return self._gate(words)
+
+        if re.search(r"\b(?:dois je|est ce que je dois|nasengeli|conseillez moi)\b", words):
+            return self._repeat("Nazali awa mpo na koyoka yo, mpo na kopesa toli ya monganga te. ")
+
+        if command not in _SKIP:
+            self._answers[self.stage] = text
+            if self.stage == "perception":
+                return self._ask("probe", _probe(words))
+        if self.stage in ("perception", "probe"):
+            return self._ask("information", INFORMATION)
+        if self.stage == "information":
+            return self._ask("closing", CLOSING)
+        return self._finish("completed")
+
+    def result(self) -> dict:
+        """Release copies of the qualitative data only on normal completion."""
+        answers = self._answers.copy() if self._status == "completed" else {}
+        themes = dict.fromkeys(
+            topic for text in answers.values() for topic, _ in _mentions(_normalize(text))
+        )
+        return {
+            "status": self._status,
+            "consent": self._consent,
+            "eligible": self._eligible,
+            "answers": answers,
+            "themes": list(themes),
+        }
