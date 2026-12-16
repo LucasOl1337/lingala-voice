@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import secrets
 import socket
+import time
 
 from aiohttp import web
 
@@ -37,33 +38,78 @@ def _check(request, *, require_origin=True):
         raise web.HTTPForbidden()
 
 
-async def _authorized(request, digest):
+def _guests(raw):
+    """Guest codes: {sha256: {daily, until}}. Each one has its own daily cap and expiry."""
+    guests = {}
+    for entry in raw or ():
+        digest, daily, until = entry['sha256'], entry['daily'], entry['until']
+        if (not isinstance(digest, str) or not re.fullmatch('[a-fA-F0-9]{64}', digest)
+                or type(daily) is not int or not 0 < daily <= 500
+                or type(until) not in (int, float) or until <= 0):
+            raise ValueError('Invalid guest access')
+        guests[digest.lower()] = dict(daily=daily, until=float(until))
+    return guests
+
+
+async def _authorized(request, digests):
+    """Return the digest of the matching code, or None."""
     if request.content_type != 'application/json' or 'Content-Encoding' in request.headers:
-        return False
+        return None
     try:
         data = json.loads((await request.read()).decode('utf-8'), object_pairs_hook=live._object)
     except (ValueError, live.InvalidTurn, web.HTTPRequestEntityTooLarge):
-        return False
+        return None
     if not isinstance(data, dict) or data.keys() != {'code'}:
-        return False
+        return None
     code = data['code']
-    return (isinstance(code, str) and re.fullmatch('[A-Za-z0-9]{24}', code) is not None
-            and secrets.compare_digest(sha256(code.encode('utf-8')).hexdigest(), digest))
+    if not isinstance(code, str) or re.fullmatch('[A-Za-z0-9]{24}', code) is None:
+        return None
+    given = sha256(code.encode('utf-8')).hexdigest()
+    found = None
+    for digest in digests:  # compare against every code, no early exit
+        if secrets.compare_digest(given, digest):
+            found = digest
+    return found
 
 
-def create_app(access_sha256):
+def create_app(access_sha256, guest_access=None):
     if not re.fullmatch('[a-fA-F0-9]{64}', access_sha256):
         raise ValueError('Invalid access digest')
     digest = access_sha256.lower()
+    guests = _guests(guest_access)
+    if digest in guests:
+        raise ValueError('Owner and guest codes must differ')
     sessions = {}  # opaque cookie -> absolute expiry timer, never refreshed by use
+    owners = {}  # opaque cookie -> digest of the code that opened it
+    usage = {}  # guest digest -> [UTC day, conversations started that day]
     active = {}  # conversation task -> cookie, including sockets awaiting consent
+
+    def expired(code):
+        guest = guests.get(code)
+        return guest is not None and time.time() >= guest['until']
 
     def valid(token):
         expiry = sessions.get(token)
-        return expiry is not None and expiry.when() > asyncio.get_running_loop().time()
+        return (expiry is not None and expiry.when() > asyncio.get_running_loop().time()
+                and not expired(owners.get(token)))
+
+    def spend(token):
+        """Count one conversation against a guest code. False once its daily cap is reached."""
+        guest = guests.get(owners.get(token))
+        if guest is None:
+            return True
+        day = time.strftime('%Y-%m-%d', time.gmtime(time.time()))
+        entry = usage.setdefault(owners[token], [day, 0])
+        if entry[0] != day:
+            entry[:] = [day, 0]
+        if entry[1] >= guest['daily']:
+            return False
+        entry[1] += 1
+        return True
 
     def revoke(token):
         expiry = sessions.pop(token, None)
+        owners.pop(token, None)
         if expiry is not None:
             expiry.cancel()
             for task, owner in active.items():
@@ -74,13 +120,15 @@ def create_app(access_sha256):
         _check(request, require_origin=request.method != 'GET')
         token = request.cookies.get(COOKIE)
         if request.method == 'POST':
-            if not await _authorized(request, digest):
+            code = await _authorized(request, (digest, *guests))
+            if code is None or expired(code):
                 raise web.HTTPForbidden()
             revoke(token)
             if len(sessions) >= MAX_SESSIONS:
                 raise web.HTTPTooManyRequests()
             token = secrets.token_urlsafe(32)
             sessions[token] = asyncio.get_running_loop().call_later(MAX_AGE, revoke, token)
+            owners[token] = code
         elif request.method == 'DELETE':
             revoke(token)
             token = ''
@@ -118,6 +166,9 @@ def create_app(access_sha256):
                         raise live.InvalidTurn
                     if not valid(token):
                         raise live.Unavailable
+                    if not spend(token):
+                        # Guest daily cap: the page shows its time/turn limit message.
+                        raise TimeoutError
                     await RELAYS[config.voice].run(ws, config.lang)
                     return ws
                 except live.InvalidTurn:
@@ -156,7 +207,7 @@ def main():
         raise SystemExit(1)
     try:
         credentials = json.loads((Path(os.environ['CREDENTIALS_DIRECTORY']) / 'voice').read_text())
-        app = create_app(credentials['ACCESS_SHA256'])
+        app = create_app(credentials['ACCESS_SHA256'], credentials.get('GUEST_ACCESS'))
         keys = {name: credentials[name].strip() for name in (
             'GEMINI_API_KEY', 'ELEVENLABS_STT_API_KEY', 'ELEVENLABS_TTS_API_KEY')}
         if not all(keys.values()):

@@ -204,7 +204,8 @@ class ActivationTest(unittest.TestCase):
     def test_only_systemd_unix_socket_and_credential_keys(self):
         keys = {name: secrets.token_hex(8) for name in (
             'GEMINI_API_KEY', 'ELEVENLABS_STT_API_KEY', 'ELEVENLABS_TTS_API_KEY')}
-        self.read.return_value = json.dumps(dict(keys, ACCESS_SHA256=DIGEST, UNUSED='unused'))
+        self.read.return_value = json.dumps(dict(keys, ACCESS_SHA256=DIGEST, UNUSED='unused',
+                                                   GUEST_ACCESS=[dict(sha256='b' * 64, daily=3, until=2e9)]))
         with socket.socket(socket.AF_UNIX) as listener, patch.object(socket, 'socket', return_value=listener) as fd:
             hosted.main()
         fd.assert_called_once_with(fileno=3)
@@ -227,3 +228,68 @@ class ActivationTest(unittest.TestCase):
                 hosted.main()
         self.assertNotIn('LIVE_CLOUD', os.environ)
         self.run_app.assert_not_called()
+
+
+class GuestAccessTest(unittest.IsolatedAsyncioTestCase):
+    """Guest code: own daily cap and expiry, owner code untouched."""
+
+    async def asyncSetUp(self):
+        self.gemini = self.enterContext(patch.object(hosted.duplex, 'run', side_effect=relay))
+        self.enterContext(patch.object(hosted.eleven_live, 'run', side_effect=relay))
+        self.guest = secrets.token_hex(12)
+        self.clock = [1_000_000.0]
+        self.enterContext(patch.object(hosted.time, 'time', side_effect=lambda: self.clock[0]))
+        guests = [dict(sha256=sha256(self.guest.encode()).hexdigest(), daily=2, until=1_000_000.0 + 86400 * 3)]
+        self.client = TestClient(TestServer(hosted.create_app(DIGEST, guests)), cookie_jar=DummyCookieJar())
+        self.addAsyncCleanup(self.client.close)
+        await self.client.start_server()
+
+    async def login(self, code):
+        response = await self.client.post(ACCESS, headers=HEADERS, json={'code': code})
+        self.assertEqual(response.status, 200)
+        cookie = response.cookies[hosted.COOKIE]
+        return dict(HEADERS, Cookie=f'{cookie.key}={cookie.value}')
+
+    async def start(self, headers):
+        ws = await self.client.ws_connect(CLOUD, headers=headers)
+        await ws.send_json(GEMINI)
+        message = await ws.receive_json(timeout=2)
+        await ws.close()
+        return message
+
+    async def test_daily_cap_resets_next_day_and_owner_is_unlimited(self):
+        guest, owner = await self.login(self.guest), await self.login(CODE)
+        self.assertEqual(await self.start(guest), {'event': 'ready'})
+        self.assertEqual(await self.start(guest), {'event': 'ready'})
+        self.assertEqual(await self.start(guest), {'error': 'timeout'})
+        for _ in range(3):
+            self.assertEqual(await self.start(owner), {'event': 'ready'})
+        self.clock[0] += 86400
+        self.assertEqual(await self.start(guest), {'event': 'ready'})
+        self.assertEqual(self.gemini.await_count, 6)
+
+    async def test_cap_is_per_code_not_per_login(self):
+        first = await self.login(self.guest)
+        self.assertEqual(await self.start(first), {'event': 'ready'})
+        second = await self.login(self.guest)
+        self.assertEqual(await self.start(second), {'event': 'ready'})
+        self.assertEqual(await self.start(second), {'error': 'timeout'})
+
+    async def test_expired_guest_cannot_login_and_open_session_dies(self):
+        headers = await self.login(self.guest)
+        self.clock[0] += 86400 * 3
+        response = await self.client.get(ACCESS, headers=headers)
+        self.assertFalse((await response.json())['authorized'])
+        await HostedTest.denied(self, headers)
+        response = await self.client.post(ACCESS, headers=HEADERS, json={'code': self.guest})
+        self.assertEqual(response.status, 403)
+        self.assertEqual((await self.client.post(ACCESS, headers=HEADERS, json={'code': CODE})).status, 200)
+
+    def test_invalid_guest_config_fails_closed(self):
+        good = dict(sha256='a' * 64, daily=5, until=2e9)
+        for bad in ([dict(good, sha256='x')], [dict(good, daily=0)], [dict(good, daily=True)],
+                    [dict(good, until=-1)], [dict(good, sha256=DIGEST)], [{'sha256': 'a' * 64}]):
+            with self.assertRaises((ValueError, KeyError)):
+                hosted.create_app(DIGEST, bad)
+        hosted.create_app(DIGEST, [good])
+        hosted.create_app(DIGEST, None)
