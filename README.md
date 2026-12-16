@@ -2,17 +2,17 @@
 
 A local Python and Pipecat interviewer asks how people think about vaccines. Participants can answer in their own words, skip a question, interrupt a follow-up or stop. The interview stays in Lingala, with limited support for French in the answers.
 
-[Watch the walkthrough](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.1.0) · [Listen to the sample](sample/call.wav) · [Read the sample record](sample/call.json)
+[Watch the 4-minute walkthrough (MP4)](https://github.com/LucasOl1337/lingala-voice/releases/download/v1.1.0/walkthrough.mp4) · [Listen to the sample](sample/call.wav) · [Read the sample record](sample/call.json)
 
 [![Watch the English walkthrough with the Lingala interview and interruption replay](docs/walkthrough.jpg)](https://github.com/LucasOl1337/lingala-voice/releases/tag/v1.1.0)
 
 **Use fictional data only.** This prototype is not a substitute for consent checks by a human. Do not use v1.0.0 to interview people: it could retain an interview after a later age correction or a request to stop. See [what the adversarial tests found](docs/quality.md).
 
-## Browser voice lab
+## Browser voice lab (extra)
 
-On the [public voice lab](https://lingala.symbiose.si/live.html), **Teste automático** runs a synthetic Lingala interview without a microphone. Neither this test nor **Local** with **Entrevista com regras** requires a code. On the site, **Local** means the app server processes the audio, not your device. For offline use after setup, run the [server on your own computer](docs/live.md#execução-local-sem-nuvem) or use the CLI demo below.
+The take-home itself is the local Pipecat agent below. As an extra, the same project runs on a [public voice lab](https://lingala.symbiose.si/live.html). **Automatic test** runs the synthetic Lingala interview without a microphone and without a code. On the site, **Local** means the app server processes the audio, not your device. For offline use, run the [server on your own computer](docs/live.md#execução-local-sem-nuvem) or use the CLI demo below.
 
-For live AI chat on the site in Lingala, Brazilian Portuguese or English, you can select **Gemini Live** or **ElevenLabs** with **Livre com Gemini** before unlocking access. Starting a conversation requires private access and your permission to send data to third parties each time. Gemini Live in Lingala is experimental: Google does not list Lingala for native live audio, so the continuous mode uses Gemini 4 Live with a Lingala guide (numbers, question words, common misrecognitions) and `ln` voice conditioning. On 20 synthetic Lingala questions it answered 19–20 correctly with about 1.05 s to first audio, versus 16–18 and 1.2 s in v1.2.0. For Lingala with ElevenLabs, Gemini Live receives the microphone audio and Eleven v3 reads only the generated answer. The Portuguese guide at `/` sends known Lingala recordings, not translations of arbitrary speech. See the [browser guide and provider matrix](docs/live.md).
+The live page also offers a real-time AI conversation in Lingala (default), English or Portuguese with **Gemini Live**, or Gemini with an **ElevenLabs** voice. It needs an access code and your consent to send audio to a third party for each conversation. Google does not list Lingala for native live audio, so this mode is experimental: it uses Gemini 4 Live with a Lingala guide (numbers, question words, common misrecognitions) and `ln` voice conditioning. On the same 20 synthetic Lingala questions it answered 99% correctly with about 1.07 s to first audio, versus 85% and 1.22 s before the guide. In English the same test gives 94% and 0.95 s. See the [browser guide and provider matrix](docs/live.md) (in Portuguese).
 
 ## Run the demo
 
