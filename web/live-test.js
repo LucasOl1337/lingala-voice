@@ -2,21 +2,21 @@ import { clipPCM } from './pcm.js';
 
 const el = id => document.getElementById(id);
 const labels = {
-  consent: 'Participação', age: 'Idade', perception: 'Vacinas', probe: 'Mais detalhes',
-  pain: 'Dor', information: 'Fontes', closing: 'Comentário final', completed: 'Concluída',
-  declined: 'Recusa', withdrawn: 'Pedido de saída', ineligible: 'Idade insuficiente',
-  incomplete: 'Incompleta', unconfirmed: 'Sem confirmação',
+  consent: 'Consent', age: 'Age', perception: 'Vaccines', probe: 'More detail',
+  pain: 'Pain', information: 'Sources', closing: 'Final comment', completed: 'Completed',
+  declined: 'Declined', withdrawn: 'Asked to stop', ineligible: 'Under age',
+  incomplete: 'Incomplete', unconfirmed: 'Not confirmed',
 };
 // A referência é a próxima pergunta (incluindo o tema), não um texto
 // de transcrição ideal. O reconhecedor precisa ouvir todos os seis WAVs.
 const steps = [
-  [null, 'Abertura', 'consent'],
-  ['yes', 'Aceito', 'age'],
-  ['adult', 'Tenho 20 anos', 'perception'],
-  ['pain', 'Medo da dor', 'pain'],
-  ['story', 'Dor no braço', 'information'],
-  ['trust', 'Confio no médico', 'closing'],
-  ['more', 'Quero saber mais', 'completed'],
+  [null, 'Opening', 'consent'],
+  ['yes', 'I agree', 'age'],
+  ['adult', 'I am 20', 'perception'],
+  ['pain', 'Afraid of pain', 'pain'],
+  ['story', 'Sore arm', 'information'],
+  ['trust', 'I trust the doctor', 'closing'],
+  ['more', 'I want to know more', 'completed'],
 ];
 
 export function compare(index, { stage, status, heard, prompt }) {
@@ -27,7 +27,7 @@ export function compare(index, { stage, status, heard, prompt }) {
   const final = index === steps.length - 1;
   const ok = actual === expected && (final ? stage === 'done' && status === 'completed' : status === 'active')
     && (!index || !!heard.trim());
-  const observed = index && !heard.trim() ? 'Sem transcrição' : labels[actual] ?? actual;
+  const observed = index && !heard.trim() ? 'No transcript' : labels[actual] ?? actual;
   if (index) {
     const table = el('results');
     table.closest('table').hidden = false;
@@ -38,7 +38,7 @@ export function compare(index, { stage, status, heard, prompt }) {
     row.append(title);
     const transcript = row.insertCell();
     transcript.lang = 'ln';
-    transcript.textContent = heard || 'Nada reconhecido';
+    transcript.textContent = heard || 'Nothing recognized';
     row.insertCell().textContent = labels[expected];
     row.insertCell().textContent = observed;
     row.dataset.result = ok ? 'pass' : 'fail';
@@ -46,16 +46,16 @@ export function compare(index, { stage, status, heard, prompt }) {
   const result = el('result');
   if (!ok) {
     result.dataset.result = 'fail';
-    result.textContent = `Divergência em “${line}”. Esperado: ${labels[expected]}. Recebido: ${observed}.`;
+    result.textContent = `Mismatch on “${line}”. Expected: ${labels[expected]}. Got: ${observed}.`;
     return null;
   }
   if (final) {
     result.dataset.result = 'pass';
-    result.textContent = '6 de 6 falas conforme esperado. Entrevista concluída.';
+    result.textContent = '6 of 6 utterances as expected. Interview completed.';
     return null;
   }
   const [clip, next] = steps[index + 1];
-  result.textContent = `Fala ${index + 1} de 6: “${next}”.`;
+  result.textContent = `Utterance ${index + 1} of 6: “${next}”.`;
   return clip;
 }
 

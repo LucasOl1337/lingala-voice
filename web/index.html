@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f2f6f5">
-  <title>Entrevista em lingala · Teste de voz</title>
+  <title>Lingala interview · Voice test</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <main id="app" data-state="idle" aria-label="Entrevista em lingala">
+  <main id="app" data-state="idle" aria-label="Lingala interview">
     <section id="welcome" data-states="idle">
       <div class="invite">
         <svg class="wave" viewBox="0 0 386 92" aria-hidden="true">
@@ -22,39 +22,39 @@
           </defs>
           <path stroke="url(#ink)" d="M4 45v2 M13 43v6 M22 41v10 M31 44v4 M40 43v6 M49 40v12 M58 36v20 M67 25v42 M76 34v24 M85 38v16 M94 42v8 M103 39v14 M112 31v30 M121 23v46 M130 17v58 M139 29v34 M148 37v18 M157 40v12 M166 36v20 M175 26v40 M184 13v66 M193 4v84 M202 17v58 M211 25v42 M220 34v24 M229 39v14 M238 36v20 M247 23v46 M256 30v32 M265 39v14 M274 41v10 M283 36v20 M292 27v38 M301 31v30 M310 23v46 M319 34v24 M328 40v12 M337 43v6 M346 41v10 M355 39v14 M364 43v6 M373 44v4 M382 45v2"/>
         </svg>
-        <h1>Entrevista em lingala</h1>
-        <p>Escolha em português o que um participante fictício vai dizer.</p>
-        <p>Enviamos o áudio sem usar seu microfone. Compare a reação do entrevistador quando a fala é sobre dor ou confiança.</p>
+        <h1>Lingala interview</h1>
+        <p>Choose, in English, what a fictional participant will say.</p>
+        <p>We send the audio without using your microphone. Compare how the interviewer reacts when the answer is about pain or trust.</p>
         <div class="modes">
           <button id="guided" class="primary">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4.5Q6 2.5 8 3.7L20 11Q21.5 12 20 13L8 20.3Q6 21.5 6 19.5Z"/></svg>
-            Testar em português
+            Try it in English
           </button>
-          <button id="start">Usar voz ou exemplos</button>
+          <button id="start">Use your voice or examples</button>
         </div>
-        <a class="live-link" href="live.html">Conversa ao vivo ou teste automático</a>
-        <noscript>Ative o JavaScript para iniciar a entrevista.</noscript>
+        <a class="live-link" href="live.html">Live conversation or automatic test</a>
+        <noscript>Enable JavaScript to start the interview.</noscript>
       </div>
       <footer>
-        <strong>Teste para maiores de 18 anos. Use apenas dados fictícios.</strong>
-        <p>O servidor processa áudio e respostas em memória, sem salvar em disco.</p>
-        <a href="clips/creditos.txt">Créditos dos áudios</a>
+        <strong>Test for adults 18+. Use fictional data only.</strong>
+        <p>The server processes audio and answers in memory, without saving to disk.</p>
+        <a href="clips/creditos.txt">Audio credits</a>
       </footer>
     </section>
 
     <header hidden id="bar">
       <strong id="stage"></strong>
-      <button class="plain" id="end">Encerrar e limpar</button>
+      <button class="plain" id="end">End and clear</button>
     </header>
 
     <section hidden id="turn" aria-live="polite" aria-atomic="true">
       <div id="comparison" hidden>
-        <p>Você escolheu: <strong id="chosen"></strong></p>
-        <p>Esperado: <span id="expected"></span></p>
-        <p><strong>Resultado:</strong> <span id="observed"></span></p>
+        <p>You chose: <strong id="chosen"></strong></p>
+        <p>Expected: <span id="expected"></span></p>
+        <p><strong>Result:</strong> <span id="observed"></span></p>
       </div>
       <div id="question">
-        <div class="label" id="speaker">Entrevistador · Lingala</div>
+        <div class="label" id="speaker">Interviewer · Lingala</div>
         <h2 id="prompt" lang="ln"></h2>
         <p id="hint"></p>
       </div>
@@ -64,9 +64,9 @@
       </div>
       <p id="themes" hidden></p>
       <details id="original" hidden>
-        <summary>Ver original em lingala</summary>
-        <div class="label">Entrevistador · Lingala</div>
-        <button class="plain" id="listen" hidden>Ouvir a fala enviada</button>
+        <summary>See the Lingala original</summary>
+        <div class="label">Interviewer · Lingala</div>
+        <button class="plain" id="listen" hidden>Hear the audio that was sent</button>
       </details>
     </section>
 
@@ -74,28 +74,28 @@
       <div id="player" data-states="ready done">
         <button class="plain" id="stop" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/></svg>
-          Parar áudio
+          Stop audio
         </button>
         <button class="plain" id="replay">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10a9 9 0 1 1 1 7M3 4v6h6"/></svg>
-          Ouvir de novo
+          Play again
         </button>
       </div>
       <div id="status" role="status"></div>
       <div id="options" hidden>
-        <p id="instructions">Escolha a fala do participante fictício para enviar em áudio:</p>
+        <p id="instructions">Choose what the fictional participant says, to send as audio:</p>
         <div id="choices" role="group" aria-labelledby="instructions"></div>
       </div>
       <div class="actions">
         <button class="primary" id="record" data-states="ready">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg>
-          Gravar resposta
+          Record answer
         </button>
-        <button id="example" data-states="ready">Usar exemplo</button>
-        <button class="primary" id="send" data-states="recording">Parar e enviar</button>
-        <button class="primary" id="confirm" data-states="limit">Enviar os 20 s</button>
-        <button id="discard" data-states="requesting recording limit">Descartar</button>
-        <button id="restart" class="primary" data-states="done error">Nova conversa</button>
+        <button id="example" data-states="ready">Use an example</button>
+        <button class="primary" id="send" data-states="recording">Stop and send</button>
+        <button class="primary" id="confirm" data-states="limit">Send the 20 s</button>
+        <button id="discard" data-states="requesting recording limit">Discard</button>
+        <button id="restart" class="primary" data-states="done error">New conversation</button>
       </div>
     </div>
   </main>

@@ -10,6 +10,6 @@ export function clipPCM(bytes) {
   if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE' || tag(12) !== 'fmt ' || view.getUint32(16, true) !== 16 ||
       view.getUint16(20, true) !== 1 || view.getUint16(22, true) !== 1 || view.getUint32(24, true) !== RATE ||
       view.getUint16(34, true) !== 16 || tag(36) !== 'data' || view.getUint32(40, true) !== bytes.byteLength - 44 ||
-      bytes.byteLength <= 44 || bytes.byteLength > 44 + LIMIT * 2 || bytes.byteLength % 2) throw new Error('WAV inválido');
+      bytes.byteLength <= 44 || bytes.byteLength > 44 + LIMIT * 2 || bytes.byteLength % 2) throw new Error('Invalid WAV');
   return bytes.slice(44);
 }

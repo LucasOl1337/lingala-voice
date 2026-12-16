@@ -7,16 +7,16 @@ const site = location.origin === 'https://lingala.symbiose.si' && !!el('access')
 const localTest = { lang: 'ln', voice: 'local', brain: 'rules', cloud: false };
 const native = 'gemini-live';
 const pairs = { local: 'rules', elevenlabs: 'gemini', [native]: native };
-const languages = { ln: 'Lingala', pt: 'Português', en: 'Inglês' };
+const languages = { ln: 'Lingala', pt: 'Portuguese', en: 'English' };
 const names = { local: 'local', elevenlabs: 'ElevenLabs', gemini: 'Gemini', grok: 'Grok' };
 let options, brainChosen;
 let access, pendingAccess, logoutFailed;
 
 export function describe({ lang, voice, brain, cloud, stream }, auto) {
-  if (auto) return 'Lingala · Entrevista local com regras · Voz sintética, sem microfone';
-  const kind = brain === 'rules' ? 'Entrevista com regras' : `Conversa livre com ${names[brain]}`;
-  const providers = brain === native ? 'Gemini Live · Voz e conversa livre' : `Voz ${names[voice]} · ${kind}`;
-  const mode = stream ? 'Áudio contínuo na nuvem' : cloud ? 'Nuvem autorizada' : 'Sem nuvem';
+  if (auto) return 'Lingala · Local scripted interview · Synthetic voice, no microphone';
+  const kind = brain === 'rules' ? 'Scripted interview' : `Open chat with ${names[brain]}`;
+  const providers = brain === native ? 'Gemini Live · Voice and open chat' : `${names[voice]} voice · ${kind}`;
+  const mode = stream ? 'Continuous cloud audio' : cloud ? 'Cloud authorized' : 'No cloud';
   return `${languages[lang]} · ${providers} · ${mode}`;
 }
 
@@ -74,7 +74,7 @@ function showAccess() {
     el('unlock-form').hidden = !!access?.authorized || !!pendingAccess || logoutFailed;
     el('logout').hidden = !access?.authorized && !logoutFailed;
     if (access?.authorized) el('access-status').textContent = external && !ready
-      ? 'Esta IA não está disponível. Escolha outra voz.' : 'Acesso às IAs liberado.';
+      ? 'This AI is not available. Choose another voice.' : 'AI access unlocked.';
     if (el('access').hidden) el('code').value = '';
   }
   authorize();
@@ -88,7 +88,7 @@ async function requestAccess(method) {
     const code = el('code').value.trim();
     el('code').value = '';
     if (!/^[a-zA-Z0-9]+$/.test(code)) {
-      status.textContent = 'Use apenas letras e números no código privado.';
+      status.textContent = 'Use only letters and numbers in the access code.';
       return;
     }
     init.headers = { 'Content-Type': 'application/json' };
@@ -98,18 +98,18 @@ async function requestAccess(method) {
   logoutFailed = false;
   access = null;
   cloud.checked = false;
-  status.textContent = method === 'DELETE' ? 'Saindo…' : 'Verificando acesso…';
+  status.textContent = method === 'DELETE' ? 'Signing out…' : 'Checking access…';
   showAccess();
   try {
     const response = await fetch('/live/access', init);
     if (method === 'POST' && response.status === 403) {
-      status.textContent = 'Código privado inválido. Tente de novo.';
+      status.textContent = 'Invalid access code. Please try again.';
     } else if (method === 'POST' && response.status === 429) {
-      status.textContent = 'Muitas tentativas. Aguarde antes de tentar de novo.';
+      status.textContent = 'Too many attempts. Please wait before trying again.';
     } else if (!response.ok) {
       throw new Error();
     } else if (method === 'DELETE') {
-      status.textContent = 'Acesso encerrado.';
+      status.textContent = 'Signed out.';
     } else {
       const data = await response.json();
       if (!Array.isArray(data.streams) || typeof data.authorized !== 'boolean') throw new Error();
@@ -118,8 +118,8 @@ async function requestAccess(method) {
     }
   } catch {
     logoutFailed = method === 'DELETE';
-    status.textContent = logoutFailed ? 'Saída não confirmada. Tente sair de novo.'
-      : 'Não foi possível verificar o acesso. Tente de novo.';
+    status.textContent = logoutFailed ? 'Sign-out not confirmed. Please try again.'
+      : 'Could not check access. Please try again.';
   } finally {
     pendingAccess = null;
     cloud.checked = false;
@@ -155,30 +155,30 @@ function updateMenus(event) {
   const config = selected();
   let availability = '';
   if (!site && (!privateHost || (options.voices.length === 1 && options.brains.length === 1)))
-    availability = 'Nuvem desativada aqui.';
-  else if (!site && config.lang === 'ln') availability = 'Lingala usa só voz local e entrevista com regras.';
+    availability = 'Cloud disabled here.';
+  else if (!site && config.lang === 'ln') availability = 'Lingala uses only the local voice and the scripted interview here.';
   else if (site && config.lang === 'ln' && config.voice === native)
-    availability = 'Gemini Live em lingala é experimental. O Google não lista esse idioma. As legendas podem ter erros.';
+    availability = 'Gemini Live in Lingala is experimental. Google does not list this language. Captions may contain errors.';
   else if (site && config.audioTo === 'gemini')
-    availability = 'O Gemini Live ouve e responde em lingala (experimental). A ElevenLabs lê a resposta.';
-  else if (options && !pair('local', 'rules')) availability = 'Sem voz local neste idioma.';
+    availability = 'Gemini Live listens and answers in Lingala (experimental). ElevenLabs reads the answer aloud.';
+  else if (options && !pair('local', 'rules')) availability = 'No local voice for this language.';
   el('availability').textContent = availability;
-  const purpose = config.brain === 'rules' ? 'Entrevista sobre vacinas.' : 'Conversa livre.';
-  el('purpose').textContent = config.stream ? 'Conversa livre. Você fala primeiro.' : `${purpose} Até 20 s por fala.`;
-  let privacy = 'O servidor do aplicativo processa o áudio em memória, sem enviar a terceiros.';
+  const purpose = config.brain === 'rules' ? 'Interview about vaccines.' : 'Open chat.';
+  el('purpose').textContent = config.stream ? 'Open chat. You speak first.' : `${purpose} Up to 20 s per turn.`;
+  let privacy = 'The app server processes audio in memory, without sending it to third parties.';
   if (config.audioTo === 'gemini') {
-    privacy = 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
-      'A ElevenLabs recebe apenas o texto da resposta.';
+    privacy = 'Google (Gemini Live) receives continuous audio, pauses included, until you end. ' +
+      'ElevenLabs receives only the text of the answer.';
   } else if (config.stream) {
-    const recipient = config.voice === native ? 'O Google (Gemini Live)' : 'A ElevenLabs';
-    privacy = `${recipient} recebe áudio contínuo, inclusive nas pausas, até você encerrar.`;
-    if (config.voice === 'elevenlabs') privacy += ' O Google (Gemini) e a ElevenLabs recebem texto.';
+    const recipient = config.voice === native ? 'Google (Gemini Live)' : 'ElevenLabs';
+    privacy = `${recipient} receives continuous audio, pauses included, until you end.`;
+    if (config.voice === 'elevenlabs') privacy += ' Google (Gemini) and ElevenLabs receive text.';
   } else if (config.brain === native) {
-    privacy = 'O Google recebe o áudio de cada fala para o Gemini Live. Você fala primeiro.';
+    privacy = 'Google receives the audio of each turn for Gemini Live. You speak first.';
   } else if (config.cloud) {
     const external = [];
-    if (config.voice === 'elevenlabs') external.push('A ElevenLabs recebe áudio e texto.');
-    if (config.brain !== 'rules') external.push(`${names[config.brain]} recebe o texto da conversa.`);
+    if (config.voice === 'elevenlabs') external.push('ElevenLabs receives audio and text.');
+    if (config.brain !== 'rules') external.push(`${names[config.brain]} receives the conversation text.`);
     privacy = external.join(' ');
   }
   el('privacy').textContent = privacy;
@@ -188,9 +188,9 @@ function updateMenus(event) {
 
 export async function loadOptions() {
   el('retry').hidden = true;
-  el('status').textContent = 'Consultando os idiomas e as vozes disponíveis…';
+  el('status').textContent = 'Checking the available languages and voices…';
   if (site && lang.disabled) {
-    lang.value = 'pt';
+    lang.value = 'ln';
     brain.value = voice.value = native;
     lang.disabled = brain.disabled = false;
     configure();
@@ -215,7 +215,7 @@ export async function loadOptions() {
     if (!el('setup').hidden) el('status').textContent = '';
   } catch {
     options = null;
-    if (!el('setup').hidden) el('status').textContent = 'Não foi possível consultar o servidor de voz.';
+    if (!el('setup').hidden) el('status').textContent = 'Could not reach the voice server.';
     el('retry').hidden = false;
   }
 }
@@ -230,8 +230,8 @@ async function listDevices() {
     const devices = await navigator.mediaDevices.enumerateDevices();
     const previous = device.value;
     const microphones = devices.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default');
-    device.replaceChildren(new Option('Padrão do sistema', ''),
-      ...microphones.map((d, i) => new Option(d.label || `Microfone ${i + 1}`, d.deviceId)));
+    device.replaceChildren(new Option('System default', ''),
+      ...microphones.map((d, i) => new Option(d.label || `Microphone ${i + 1}`, d.deviceId)));
     if (previous && microphones.some(d => d.deviceId === previous)) device.value = previous;
     else if (previous) configure();
   } catch {
@@ -246,7 +246,7 @@ function release(stream) {
   }
 }
 
-function stopCheck(message = 'Teste local, sem envio.') {
+function stopCheck(message = 'Local test, nothing is sent.') {
   if (!hasCheck) return;
   const test = checking;
   checking = null;
@@ -259,17 +259,17 @@ function stopCheck(message = 'Teste local, sem envio.') {
   }
   level.value = 0;
   level.hidden = true;
-  check.textContent = 'Conferir sinal';
+  check.textContent = 'Check signal';
   signal.textContent = message;
 }
 
 async function checkInput() {
-  if (checking) return stopCheck('Teste encerrado. Mic desligado.');
+  if (checking) return stopCheck('Test ended. Mic off.');
   cloud.checked = false;
   authorize();
   const test = checking = {};
-  check.textContent = 'Parar teste';
-  signal.textContent = 'Aguardando permissão…';
+  check.textContent = 'Stop test';
+  signal.textContent = 'Waiting for permission…';
   test.timeout = setTimeout(() => stopCheck('Tempo esgotado. Tente novamente.'), 30000);
   try {
     const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
@@ -278,7 +278,7 @@ async function checkInput() {
     // O pedido de permissão não é cancelável. Pode haver outro teste ou conversa em curso.
     if (checking !== test) return release(stream);
     test.stream = stream;
-    stream.getAudioTracks()[0].onended = () => stopCheck('Microfone desconectado.');
+    stream.getAudioTracks()[0].onended = () => stopCheck('Microphone disconnected.');
     listDevices();
     test.audio = new AudioContext();
     await test.audio.resume();
@@ -294,13 +294,13 @@ async function checkInput() {
       for (const sample of samples) power += sample * sample;
       const rms = Math.sqrt(power / samples.length);
       level.value = Math.max(0, Math.min(1, (80 + 20 * Math.log10(rms)) / 70));
-      const text = rms < .0001 ? 'Sem sinal' : rms < .005 ? 'Sinal baixo' : 'Com sinal';
+      const text = rms < .0001 ? 'No signal' : rms < .005 ? 'Low signal' : 'Signal OK';
       if (signal.textContent !== text) signal.textContent = text;
     }, 80);
     clearTimeout(test.timeout);
-    test.timeout = setTimeout(() => stopCheck('Teste encerrado. Mic desligado.'), 15000);
+    test.timeout = setTimeout(() => stopCheck('Test ended. Mic off.'), 15000);
   } catch {
-    if (checking === test) stopCheck('Confira o microfone e a permissão.');
+    if (checking === test) stopCheck('Check the microphone and the permission.');
   }
 }
 

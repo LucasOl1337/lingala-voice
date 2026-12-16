@@ -5,15 +5,15 @@ import { FRAME } from './pcm.js';
 const el = id => document.getElementById(id);
 const app = el('app');
 const errors = {
-  busy: 'Servidor ocupado. Tente novamente em instantes.',
-  timeout: 'A sessão atingiu o limite de tempo ou de falas.',
-  invalid: 'Não foi possível ler a fala ou resposta. Tente de novo.',
-  unavailable: 'Essa opção não está disponível. Recarregue a página.',
-  provider: 'O provedor externo não respondeu. Tente outra opção.',
-  internal: 'O servidor não conseguiu processar a conversa.',
-  connection: 'Conexão interrompida. Confira a rede e tente de novo.',
-  mic: 'Microfone indisponível. Confira a permissão ou use o teste automático.',
-  audio: 'Não foi possível tocar o áudio. Confira o som do navegador.',
+  busy: 'Server busy. Please try again in a moment.',
+  timeout: 'The session reached its time, turn or daily limit.',
+  invalid: 'Could not read the speech or the answer. Please try again.',
+  unavailable: 'This option is not available. Please reload the page.',
+  provider: 'The external provider did not respond. Try another option.',
+  internal: 'The server could not process the conversation.',
+  connection: 'Connection lost. Check your network and try again.',
+  mic: 'Microphone unavailable. Check the permission or use the automatic test.',
+  audio: 'Could not play the audio. Check your browser sound.',
 };
 let current;
 
@@ -23,7 +23,7 @@ function show(state, message) {
   el('skip').hidden = state !== 'playing';
   el('setup').hidden = state !== 'idle';
   el('session').hidden = el('stop').hidden = state === 'idle';
-  el('stop').textContent = ['done', 'error'].includes(state) ? 'Limpar e voltar' : 'Encerrar e limpar';
+  el('stop').textContent = ['done', 'error'].includes(state) ? 'Clear and go back' : 'End and clear';
 }
 
 function display({ stage, status, prompt, heard }, hasAnswer) {
@@ -40,7 +40,7 @@ function meter(rms, label) {
   const level = el('level'), signal = el('signal');
   // Escala de -80 a -10 dBFS para a fala baixa também aparecer.
   if (level) level.value = Math.max(0, Math.min(1, (80 + 20 * Math.log10(rms)) / 70));
-  const text = label ?? (rms < .0001 ? 'Sem sinal' : rms < .005 ? 'Sinal baixo' : 'Com sinal');
+  const text = label ?? (rms < .0001 ? 'No signal' : rms < .005 ? 'Low signal' : 'Signal OK');
   if (signal && signal.textContent !== text) signal.textContent = text;
 }
 
@@ -48,7 +48,7 @@ function latency(seconds) {
   const label = el('latency');
   if (!label) return;
   label.hidden = !(seconds > 0 && seconds < 90);
-  label.textContent = label.hidden ? '' : `Resposta em ~${seconds.toFixed(1).replace('.', ',')} s`;
+  label.textContent = label.hidden ? '' : `Answer in ~${seconds.toFixed(1)} s`;
 }
 
 function stopTracks(stream) {
@@ -87,7 +87,7 @@ class Conversation {
       }
     }
     if (this.closed) return;
-    show('connecting', 'Preparando a conversa…');
+    show('connecting', 'Preparing the conversation…');
     this.deadline();
     try {
       const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -104,7 +104,7 @@ class Conversation {
           this.releaseMic();
           app.dataset.status = 'completed';
           if (!this.sources.size) this.finish();
-          else show('playing', 'Última resposta…');
+          else show('playing', 'Final answer…');
         } else this.fail(errors.connection);
       };
       socket.onerror = () => { if (!this.final) this.fail(errors.connection); };
@@ -162,15 +162,15 @@ class Conversation {
 
   finish() {
     this.close();
-    const summary = el('result').dataset.result === 'pass' ? 'Teste concluído.' : 'Teste encerrado com divergência.';
-    show('done', this.auto ? summary : 'Conversa encerrada. Microfone desligado.');
+    const summary = el('result').dataset.result === 'pass' ? 'Test completed.' : 'Test ended with a mismatch.';
+    show('done', this.auto ? summary : 'Conversation ended. Microphone off.');
   }
 
   fail(message) {
     if (this.closed) return;
     this.close();
     if (this.auto && !el('result').dataset.result) {
-      el('result').textContent = 'Teste interrompido antes do fim.';
+      el('result').textContent = 'Test interrupted before the end.';
       el('result').dataset.result = 'fail';
     }
     show('error', message);
@@ -216,7 +216,7 @@ class Conversation {
   }
 
   listen() {
-    show('listening', this.duplex ? 'Microfone ligado. Pode falar.' : 'Microfone ligado. Pode falar por até 20 s.');
+    show('listening', this.duplex ? 'Microphone on. You can speak.' : 'Microphone on. You can speak for up to 20 s.');
   }
 
   speak({ first, pcm, last, full, rms, voiceEnd }) {
@@ -240,7 +240,7 @@ class Conversation {
     if (first) {
       if (this.native && this.receiving) this.muted = true;
       this.cut();
-      show('speaking', 'Ouvindo… Uma pausa envia sua fala.');
+      show('speaking', 'Listening… A pause sends what you said.');
     }
     this.send(pcm);
     if (last && !this.closed) this.end(full);
@@ -256,23 +256,23 @@ class Conversation {
     if (this.closed) return;
     this.sent++;
     this.deadline();
-    show('waiting', full ? 'Limite de 20 s. Processando o trecho enviado…' : 'Processando a fala…');
+    show('waiting', full ? '20 s limit. Processing what was sent…' : 'Processing your speech…');
   }
 
   async example(clip) {
-    show('waiting', 'Preparando a fala sintética…');
+    show('waiting', 'Preparing the synthetic utterance…');
     try {
       const { wav, pcm } = await loadClip(clip, this.controller.signal);
       const buffer = await this.audio.decodeAudioData(wav);
       if (this.closed) return;
-      this.play(buffer, 'Participante sintético falando…', () => {
+      this.play(buffer, 'Synthetic participant speaking…', () => {
         for (let i = 0; i < pcm.byteLength && !this.closed; i += FRAME * 2) {
           this.send(pcm.slice(i, i + FRAME * 2));
         }
         if (!this.closed) this.end();
       });
     } catch {
-      this.fail('Não foi possível carregar a fala sintética.');
+      this.fail('Could not load the synthetic utterance.');
     }
   }
 
@@ -293,7 +293,7 @@ class Conversation {
       const buffer = await this.audio.decodeAudioData(bytes.buffer);
       if (this.closed) return;
       if (!this.final) this.node?.port.postMessage('listen');
-      const message = this.final ? 'Última resposta…' : this.auto ? 'Entrevistador falando…' : 'Microfone ligado. Fale para interromper.';
+      const message = this.final ? 'Final answer…' : this.auto ? 'Interviewer speaking…' : 'Microphone on. Speak to interrupt.';
       this.play(buffer, message, () => {
         if (this.final) this.finish();
         else if (this.auto) this.example(clip);
@@ -316,8 +316,8 @@ class Conversation {
     if (this.receiving) this.muted = this.barged = true;
     if (local) this.overlap = this.awaitingReply;
     this.cut();
-    if (local) show('speaking', 'Ouvindo…');
-    else if (state !== 'speaking' && state !== 'waiting') show('waiting', 'Fala detectada. Pode continuar.');
+    if (local) show('speaking', 'Listening…');
+    else if (state !== 'speaking' && state !== 'waiting') show('waiting', 'Speech detected. Keep going.');
   }
 
   // Mesma base de tempo do worklet, incluindo a pausa do VAD, sem estimar
@@ -396,11 +396,11 @@ class Conversation {
     const buffer = this.audio.createBuffer(1, data.byteLength / 2, rate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = view.getInt16(i * 2, true) / 32768;
-    const message = this.duplex ? 'Respondendo. Fale para interromper.' : 'Gemini Live falando…';
+    const message = this.duplex ? 'Answering. Speak to interrupt.' : 'Gemini Live speaking…';
     this.play(buffer, message, () => {
       if (this.final) this.finish();
       else if (this.sent < 12) this.listen();
-      else show('waiting', 'Encerrando a conversa…');
+      else show('waiting', 'Ending the conversation…');
     });
   }
 
@@ -433,14 +433,14 @@ function start(auto) {
   const config = selection(auto);
   if (current || !config) return;
   current = new Conversation(config, auto);
-  if (!auto) meter(0, 'Preparando…');
+  if (!auto) meter(0, 'Preparing…');
   app.dataset.mode = auto ? 'auto' : 'mic';
   el('effective').textContent = describe(config, auto);
-  el('speaker').textContent = config.brain === 'rules' ? 'Entrevistador' : 'Assistente';
-  el('who').textContent = auto ? 'Fala sintética reconhecida' : 'Sua fala reconhecida';
+  el('speaker').textContent = config.brain === 'rules' ? 'Interviewer' : 'Assistant';
+  el('who').textContent = auto ? 'Recognized synthetic speech' : 'What we heard';
   el('heard').lang = el('prompt').lang = config.lang;
   el('comparison-live').hidden = !auto;
-  show('connecting', auto ? 'Iniciando o teste…' : 'Aguardando permissão do microfone…');
+  show('connecting', auto ? 'Starting the test…' : 'Waiting for microphone permission…');
   el('stop').focus();
   current.open();
 }
@@ -472,7 +472,7 @@ window.addEventListener('pagehide', reset);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && current && !current.auto && !current.closed) {
     reset();
-    el('status').textContent = 'Conversa encerrada ao sair da tela. Microfone desligado.';
+    el('status').textContent = 'Conversation ended when you left the page. Microphone off.';
   }
 });
 loadOptions();

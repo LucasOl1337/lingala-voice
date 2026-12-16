@@ -3,27 +3,27 @@ import { clipPCM } from './pcm.js';
 const el = id => document.getElementById(id);
 const app = el('app');
 const stages = {
-  consent: ['Participação', 'O teste sobre vacinas é voluntário. Você pode pular perguntas ou sair a qualquer momento. Aceita participar?'],
-  age: ['Idade', 'Você já completou 18 anos?'],
-  perception: ['Vacinas', 'O que vem à sua cabeça quando ouve a palavra “vacinas”?'],
-  probe: ['Sua opinião', 'O que fez você pensar assim?'],
-  information: ['Fontes de informação', 'Em quem você confia para se informar sobre vacinas? Por quê?'],
-  closing: ['Última pergunta', 'Antes de terminar, quer acrescentar alguma coisa?'],
-  done: ['Fim da conversa', 'Obrigado pelo seu tempo. Até mais!'],
+  consent: ['Consent', 'This vaccine survey is voluntary. You can skip questions or leave at any time. Do you agree to take part?'],
+  age: ['Age', 'Are you 18 or older?'],
+  perception: ['Vaccines', 'What comes to mind when you hear the word “vaccines”?'],
+  probe: ['Your view', 'What made you think that?'],
+  information: ['Information sources', 'Who do you trust for information about vaccines? Why?'],
+  closing: ['Last question', 'Before we finish, is there anything you would like to add?'],
+  done: ['End of conversation', 'Thank you for your time. Goodbye!'],
 };
 const endings = {
-  declined: 'Participação recusada.', withdrawn: 'Pedido para parar atendido.',
-  ineligible: 'Este teste é só para quem já completou 18 anos.',
-  unconfirmed: 'Não foi possível confirmar a participação.',
-  incomplete: 'Não foi possível concluir a entrevista.',
+  declined: 'Participation declined.', withdrawn: 'Request to stop honored.',
+  ineligible: 'This test is only for people aged 18 or older.',
+  unconfirmed: 'Participation could not be confirmed.',
+  incomplete: 'The interview could not be completed.',
 };
 // Os rótulos descrevem os exemplos gravados, não a transcrição do servidor.
 const lines = {
-  yes: 'Aceito participar', no: 'Não aceito',
-  adult: 'Tenho 20 anos', minor: 'Tenho 17 anos',
-  pain: 'Tenho medo da dor', trust: 'Confio no médico do posto de saúde',
-  stop: 'Quero parar', story: 'Meu irmão sentiu dor no braço',
-  clinic: 'Fui ao hospital tomar a vacina', more: 'Quero saber mais',
+  yes: 'I agree to take part', no: 'I do not agree',
+  adult: 'I am 20', minor: 'I am 17',
+  pain: 'I am afraid of the pain', trust: 'I trust the doctor at the health center',
+  stop: 'I want to stop', story: 'My brother had a sore arm',
+  clinic: 'I went to the hospital to get vaccinated', more: 'I want to know more',
 };
 const options = {
   consent: { yes: 'age', no: 'declined' },
@@ -34,29 +34,29 @@ const options = {
   closing: { more: 'completed', stop: 'withdrawn' },
 };
 const reactions = {
-  age: ['perguntar a idade', 'perguntou a idade'],
-  perception: ['perguntar sobre vacinas', 'perguntou sobre vacinas'],
-  pain: ['perguntar sobre dor', 'perguntou sobre dor'],
-  trust: ['perguntar sobre confiança', 'perguntou sobre confiança'],
-  information: ['perguntar sobre fontes de informação', 'perguntou sobre fontes de informação'],
-  closing: ['pedir um comentário final', 'pediu um comentário final'],
-  completed: ['concluir a entrevista', 'concluiu a entrevista'],
-  declined: ['encerrar por recusa', 'encerrou por recusa'],
-  ineligible: ['encerrar por idade inferior a 18 anos', 'encerrou por idade inferior a 18 anos'],
-  withdrawn: ['encerrar a pedido do participante', 'encerrou a pedido do participante'],
+  age: ['ask your age', 'asked your age'],
+  perception: ['ask about vaccines', 'asked about vaccines'],
+  pain: ['ask about pain', 'asked about pain'],
+  trust: ['ask about trust', 'asked about trust'],
+  information: ['ask about information sources', 'asked about information sources'],
+  closing: ['ask for a final comment', 'asked for a final comment'],
+  completed: ['complete the interview', 'completed the interview'],
+  declined: ['end because you declined', 'ended because you declined'],
+  ineligible: ['end because you are under 18', 'ended because you are under 18'],
+  withdrawn: ['end at the participant’s request', 'ended at the participant’s request'],
 };
 
 // Identificar a pergunta enviada pelo servidor, mesmo se não for a esperada.
 const probes = [
-  ['Olobeli pasi.', 'Você falou em dor. O que fez você pensar nisso?', 'pain'],
-  ['kotyela moto motema', 'Para você, o que significa confiar em alguém?', 'trust'],
-  ['olobela kobanga', 'O que fez você falar em medo?', 'perguntou sobre medo'],
-  ['Olobeli ntalo.', 'Você falou do preço. Como é aí onde você mora?', 'perguntou sobre preço'],
-  ['Olobeli kobatela.', 'Você falou de proteção. O que pensa sobre isso?', 'perguntou sobre proteção'],
-  ['makambo oyo ekoki koya', 'O que ouviu sobre o que pode acontecer após a vacina?', 'perguntou sobre efeitos da vacina'],
-  ['Olobeli minganga.', 'Você falou de médicos. O que ouve deles?', 'perguntou sobre médicos'],
-  ['Olingi koyeba nini', 'O que gostaria de saber sobre vacinas?', 'perguntou o que gostaria de saber'],
-  ['Nini etindi yo okanisa bongo?', stages.probe[1], 'pediu mais detalhes sem citar um tema'],
+  ['Olobeli pasi.', 'You mentioned pain. What made you think of that?', 'pain'],
+  ['kotyela moto motema', 'What does trusting someone mean to you?', 'trust'],
+  ['olobela kobanga', 'What made you mention fear?', 'asked about fear'],
+  ['Olobeli ntalo.', 'You mentioned the price. What is it like where you live?', 'asked about price'],
+  ['Olobeli kobatela.', 'You mentioned protection. What do you think about it?', 'asked about protection'],
+  ['makambo oyo ekoki koya', 'What have you heard about what can happen after the vaccine?', 'asked about vaccine side effects'],
+  ['Olobeli minganga.', 'You mentioned doctors. What do you hear from them?', 'asked about doctors'],
+  ['Olingi koyeba nini', 'What would you like to know about vaccines?', 'asked what you would like to know'],
+  ['Nini etindi yo okanisa bongo?', stages.probe[1], 'asked for more detail without naming a topic'],
 ];
 
 function interpret(stage, status, prompt, repeat) {
@@ -64,28 +64,28 @@ function interpret(stage, status, prompt, repeat) {
   let result = stage === 'done' ? status : stage;
   if (stage === 'probe') {
     const probe = probes.find(([text]) => prompt.includes(text));
-    hint = probe?.[1] || 'Não há versão em português desta pergunta.';
-    result = probe?.[2] || 'fez uma pergunta não identificada';
+    hint = probe?.[1] || 'There is no English version of this question.';
+    result = probe?.[2] || 'asked an unidentified question';
   } else if (stage === 'done' && status !== 'completed') {
-    hint = `${endings[status] || 'Conversa encerrada.'} Respostas descartadas.`;
-    if (!reactions[status]) result = 'encerrou sem concluir a entrevista';
+    hint = `${endings[status] || 'Conversation ended.'} Answers discarded.`;
+    if (!reactions[status]) result = 'ended without completing the interview';
   }
   if (repeat) {
-    if (prompt.startsWith('Limbisa,')) hint = `Não entendi bem. ${hint}`;
-    if (prompt.startsWith('Nazali awa')) hint = `Não posso dar conselhos médicos. ${hint}`;
-    result = 'repetiu a pergunta';
+    if (prompt.startsWith('Limbisa,')) hint = `I did not quite understand. ${hint}`;
+    if (prompt.startsWith('Nazali awa')) hint = `I cannot give medical advice. ${hint}`;
+    result = 'repeated the question';
   }
   return { hint, observed: reactions[result]?.[1] || result };
 }
 const topics = {
-  pain: 'dor', fear: 'medo', trust: 'confiança', cost: 'custo', protection: 'proteção',
-  'side effects': 'efeitos colaterais', 'health workers': 'profissionais de saúde',
+  pain: 'pain', fear: 'fear', trust: 'trust', cost: 'cost', protection: 'protection',
+  'side effects': 'side effects', 'health workers': 'health workers',
 };
 const errors = {
-  busy: 'O servidor está ocupado. Tente de novo em instantes.',
-  timeout: 'A conversa expirou. Inicie uma nova conversa.',
-  invalid: 'Não foi possível ler a resposta. Tente de novo.',
-  internal: 'O servidor não conseguiu processar a conversa. Tente de novo.',
+  busy: 'The server is busy. Please try again in a moment.',
+  timeout: 'The conversation expired. Please start a new one.',
+  invalid: 'Could not read the answer. Please try again.',
+  internal: 'The server could not process the conversation. Please try again.',
 };
 
 let socket, audio, source, wav, capture, pendingAudio, sentBy, waitTimer;
@@ -140,10 +140,10 @@ async function loadVoice(encoded) {
     el('replay').disabled = false;
     if (!['ready', 'done'].includes(app.dataset.state) || document.hidden) return;
     if (audio.state === 'running') play();
-    else el('status').textContent = 'Toque em “Ouvir de novo” para ativar o som.';
+    else el('status').textContent = 'Tap “Play again” to turn on the sound.';
   } catch {
     if (context === audio && version === voiceVersion && !capture) {
-      el('status').textContent = 'Áudio indisponível. Acompanhe pelo texto.';
+      el('status').textContent = 'Audio unavailable. Follow along with the text.';
     }
   }
 }
@@ -185,17 +185,17 @@ function reset() {
   show('idle');
 }
 
-function fail(message = 'A conexão foi interrompida. Confira a internet e tente de novo.') {
+function fail(message = 'The connection was lost. Check your internet and try again.') {
   const retryGuided = guided;
   reset();
   guided = retryGuided;
-  el('stage').textContent = 'Conversa interrompida';
+  el('stage').textContent = 'Conversation interrupted';
   show('error', message);
 }
 
 function guide(stage, observed) {
   el('original').open = false;
-  el('original').querySelector('summary').textContent = choice ? 'Ver original e transcrição' : 'Ver original em lingala';
+  el('original').querySelector('summary').textContent = choice ? 'See the original and the transcript' : 'See the Lingala original';
   el('comparison').hidden = !choice;
   if (choice) {
     el('chosen').textContent = `“${lines[choice.id]}”`;
@@ -222,30 +222,30 @@ function displayTurn({ stage, status, prompt, heard, themes, audio: encoded }) {
   app.dataset.stage = stage;
   app.dataset.status = status;
   el('stage').textContent = stages[stage][0];
-  el('speaker').textContent = guided ? 'Entrevistador · Em português' : 'Entrevistador · Lingala';
+  el('speaker').textContent = guided ? 'Interviewer · In English' : 'Interviewer · Lingala';
   el('prompt').textContent = prompt;
   el('hint').textContent = hint;
   el('answer').hidden = !sentBy || (stopped && !guided);
-  const label = sentBy === 'mic' ? 'Sua resposta transcrita' : 'Exemplo transcrito';
+  const label = sentBy === 'mic' ? 'Your transcribed answer' : 'Transcribed example';
   el('answer-label').textContent = previous ? `${label} · ${stages[previous][0]}` : '';
-  el('heard').textContent = el('answer').hidden ? '' : heard || 'Nenhuma fala reconhecida.';
+  el('heard').textContent = el('answer').hidden ? '' : heard || 'No speech recognized.';
   el('themes').hidden = !done || stopped || !themes?.length;
   if (!el('themes').hidden) {
-    el('themes').textContent = 'Temas mencionados: ' + themes.map(t => topics[t] || t).join(', ') + '.';
+    el('themes').textContent = 'Topics mentioned: ' + themes.map(t => topics[t] || t).join(', ') + '.';
   }
   const tip = {
-    consent: 'Grave até 20 s ou use o exemplo: “Aceito participar”.',
-    age: 'Grave até 20 s ou use o exemplo: “Tenho 20 anos”.',
-  }[stage] || 'Fale em lingala por até 20 s ou use um exemplo.';
+    consent: 'Record up to 20 s or use the example: “I agree to take part”.',
+    age: 'Record up to 20 s or use the example: “I am 20”.',
+  }[stage] || 'Speak in Lingala for up to 20 s or use an example.';
   if (guided) guide(stage, observed);
   let message = '';
-  if (done && guided) message = 'Na próxima conversa, compare as perguntas sobre dor e confiança.';
-  if (!done && !guided) message = repeat ? 'Vamos repetir. Responda de novo ou use um exemplo.' : tip;
+  if (done && guided) message = 'In the next conversation, compare the questions about pain and trust.';
+  if (!done && !guided) message = repeat ? 'Let’s repeat. Answer again or use an example.' : tip;
   show(done ? 'done' : 'ready', message);
   el('turn').scrollTop = 0;
   el('replay').disabled = true;
   if (audio) loadVoice(encoded);
-  else el('status').textContent = 'Este navegador não suporta áudio. Acompanhe pelo texto.';
+  else el('status').textContent = 'This browser does not support audio. Follow along with the text.';
 }
 
 function waitForTurn() {
@@ -270,8 +270,8 @@ function start(useGuide) {
   } catch {
     audio = null;
   }
-  el('stage').textContent = 'Entrevista em lingala';
-  show('connecting', 'Preparando a primeira pergunta…');
+  el('stage').textContent = 'Lingala interview';
+  show('connecting', 'Preparing the first question…');
   try {
     const protocol = location.protocol === 'https:' ? 'wss' : 'ws';
     socket = new WebSocket(`${protocol}://${location.host}/ws`);
@@ -299,7 +299,7 @@ function send(payload) {
   stopPlayback();
   wav = pendingAudio = null;
   sentBy = guided ? 'choice' : typeof payload === 'string' ? 'example' : 'mic';
-  show('waiting', sentBy === 'mic' ? 'Transcrevendo sua resposta…' : 'Transcrevendo o exemplo…');
+  show('waiting', sentBy === 'mic' ? 'Transcribing your answer…' : 'Transcribing the example…');
   if (socket?.readyState !== WebSocket.OPEN) return fail();
   socket.send(payload);
   waitForTurn();
@@ -311,7 +311,7 @@ async function choose(id) {
   const session = socket;
   stopPlayback();
   el('original').open = false;
-  show('waiting', `Preparando a fala “${lines[id]}”…`);
+  show('waiting', `Preparing “${lines[id]}”…`);
   try {
     const response = await fetch(`clips/${id}.wav`);
     if (!response.ok) throw new Error();
@@ -320,7 +320,7 @@ async function choose(id) {
     choice = { id, pcm, expected: reactions[target][0] };
     send(pcm);
   } catch {
-    if (session === socket) show('ready', 'Não foi possível carregar a fala. Tente novamente.');
+    if (session === socket) show('ready', 'Could not load the audio. Please try again.');
   }
 }
 
@@ -344,7 +344,7 @@ async function pcm16(samples, sampleRate) {
   return result.buffer;
 }
 
-function discard(message = 'Resposta descartada. Você pode gravar de novo ou usar um exemplo.') {
+function discard(message = 'Answer discarded. You can record again or use an example.') {
   stopCapture();
   pendingAudio = null;
   show('ready', message);
@@ -355,19 +355,19 @@ async function finishRecording(current, { samples, full }) {
   const rate = audio.sampleRate;
   const session = socket;
   stopCapture();
-  if (!samples.length) return discard('Não recebemos áudio. Tente de novo ou use um exemplo.');
-  show('waiting', 'Preparando áudio…');
+  if (!samples.length) return discard('No audio received. Try again or use an example.');
+  show('waiting', 'Preparing audio…');
   try {
     const payload = await pcm16(samples, rate);
     if (session !== socket) return;
     if (full) {
       pendingAudio = payload;
-      show('limit', 'Limite de 20 s. A resposta pode estar cortada. Quer enviar esse trecho?');
+      show('limit', '20 s limit. The answer may be cut off. Send this part?');
     } else {
       send(payload);
     }
   } catch {
-    if (session === socket) discard('Falha ao preparar o áudio. Tente de novo ou use um exemplo.');
+    if (session === socket) discard('Could not prepare the audio. Try again or use an example.');
   }
 }
 
@@ -375,11 +375,11 @@ async function record() {
   if (guided || app.dataset.state !== 'ready') return;
   stopPlayback();
   if (!audio?.audioWorklet || !navigator.mediaDevices?.getUserMedia) {
-    return discard('Microfone indisponível neste navegador. Use um exemplo.');
+    return discard('Microphone unavailable in this browser. Use an example.');
   }
   const current = {};
   capture = current;
-  show('requesting', 'Aguardando o microfone…');
+  show('requesting', 'Waiting for the microphone…');
   try {
     audio.resume().catch(() => {});
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
@@ -389,7 +389,7 @@ async function record() {
     }
     current.stream = stream;
     const interrupted = () => {
-      if (current === capture) discard('Gravação interrompida. Grave de novo ou use um exemplo.');
+      if (current === capture) discard('Recording interrupted. Record again or use an example.');
     };
     stream.getAudioTracks()[0].onended = interrupted;
     current.deadline = setTimeout(interrupted, 10000);
@@ -403,16 +403,16 @@ async function record() {
     clearTimeout(current.deadline);
     current.deadline = setTimeout(interrupted, 21000);
     const startTime = audio.currentTime;
-    show('recording', 'Gravando · 0 / 20 s');
+    show('recording', 'Recording · 0 / 20 s');
     current.clock = setInterval(() => {
       const seconds = Math.min(20, Math.floor(audio.currentTime - startTime));
-      el('status').textContent = `Gravando · ${seconds} / 20 s`;
+      el('status').textContent = `Recording · ${seconds} / 20 s`;
     }, 250);
   } catch (error) {
     if (current !== capture) return;
     discard(error.name === 'NotAllowedError'
-      ? 'Permissão negada. Libere o microfone no navegador e tente de novo ou use um exemplo.'
-      : 'Não foi possível abrir o microfone. Tente de novo ou use um exemplo.');
+      ? 'Permission denied. Allow the microphone in your browser and try again, or use an example.'
+      : 'Could not open the microphone. Try again or use an example.');
   }
 }
 
@@ -447,6 +447,6 @@ window.addEventListener('pagehide', reset);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     stopPlayback();
-    if (capture) discard('Gravação cancelada ao sair da tela. Tente de novo.');
+    if (capture) discard('Recording canceled when you left the page. Please try again.');
   }
 });

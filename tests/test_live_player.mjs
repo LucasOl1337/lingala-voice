@@ -124,7 +124,7 @@ test('um stream, silêncio incluído, sem controle de fim nem limite de 20 s', a
   assert.equal(el('level').value, 0);
   frame({ first: true, rms: .001 });
   state('speaking');
-  assert.equal(el('signal').textContent, 'Sinal baixo');
+  assert.equal(el('signal').textContent, 'Low signal');
   assert.ok(el('level').value > .2 && el('level').value < .3);
   await receive({ event: 'partial', heard: 'olá' });
   assert.equal(el('heard').textContent, 'olá');
@@ -234,12 +234,12 @@ test('tempo do fim detectado ao sinal programado inclui VAD, fila e silêncio in
   const label = el('latency');
   assert.ok(label.hidden);
   await signal(120); // janela de 10 ms atravessa dois blocos
-  assert.equal(label.textContent, 'Resposta em ~0,9 s');
+  assert.equal(label.textContent, 'Answer in ~0.9 s');
   assert.equal(label.hidden, false);
   audio.currentTime = 3;
   await signal(240);
   await turn();
-  assert.equal(label.textContent, 'Resposta em ~0,9 s');
+  assert.equal(label.textContent, 'Answer in ~0.9 s');
   frame({ first: true });
   assert.ok(label.hidden && !label.textContent);
   frame({ last: true, voiceEnd: 2.7 });
@@ -271,7 +271,7 @@ test('tempo oculto se há retomada, interrupted, áudio prematuro ou timestamp a
   frame({ first: true });
   frame({ last: true, voiceEnd: .7 });
   await signal(160);
-  assert.equal(label.textContent, 'Resposta em ~0,3 s');
+  assert.equal(label.textContent, 'Answer in ~0.3 s');
   el('skip').onclick();
   assert.ok(label.hidden && !label.textContent);
 });

@@ -1,13 +1,13 @@
-Falas de exemplo da entrevista em lingala
+Example utterances for the Lingala interview
 
-Os colaboradores do projeto Lingala Voice criaram estes dez áudios fictícios
-com voz sintética. Não foram usadas gravações de participantes nem vozes de
-referência. Os áudios estão disponíveis sob a licença Creative Commons
-Atribuição-CompartilhaIgual 4.0 Internacional (CC BY-SA 4.0):
+The Lingala Voice project contributors created these ten fictional audio
+clips with a synthetic voice. No participant recordings or reference voices
+were used. The clips are available under the Creative Commons
+Attribution-ShareAlike 4.0 International license (CC BY-SA 4.0):
 https://creativecommons.org/licenses/by-sa/4.0/
 
-Originais: https://github.com/LucasOl1337/lingala-voice/tree/main/demo
-Aqui só mudaram os nomes dos arquivos. O áudio é idêntico ao original.
+Originals: https://github.com/LucasOl1337/lingala-voice/tree/main/demo
+Only the file names changed here. The audio is identical to the original.
 
   yes.wav     demo/01.wav
   adult.wav   demo/02.wav
@@ -20,8 +20,8 @@ Aqui só mudaram os nomes dos arquivos. O áudio é idêntico ao original.
   stop.wav    demo/edges/withdrawal.wav
   clinic.wav  demo/edges/probe-ln-fr.wav
 
-Voz em lingala: multilingual-tts/VITS-OpenBible-Lingala (CC BY-SA 4.0).
+Lingala voice: multilingual-tts/VITS-OpenBible-Lingala (CC BY-SA 4.0).
 https://huggingface.co/multilingual-tts/VITS-OpenBible-Lingala/tree/76ef440703b0b929b7fd52b8d960e9ae55c9e034
-Na criação dos originais, a reamostragem alterou o tom e a velocidade (1,13×).
-O trecho em francês de trust.wav foi gerado à parte com eSpeak NG 1.52.0.
+When the originals were made, resampling changed the pitch and speed (1.13×).
+The French segment of trust.wav was generated separately with eSpeak NG 1.52.0.
 https://github.com/espeak-ng/espeak-ng

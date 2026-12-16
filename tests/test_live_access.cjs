@@ -111,7 +111,7 @@ test('PT, LN e EN: ambos os menus funcionam antes da liberação e conservam a e
   assert.equal($('code').value, '');
   assert.equal(w.localStorage.length + w.sessionStorage.length, 0);
   assert(!$('cloud').checked && $('start').disabled);
-  assert.match($('privacy').textContent, /ElevenLabs.*contínuo.*Gemini/);
+  assert.match($('privacy').textContent, /ElevenLabs.*continuous.*Gemini/);
   $('cloud').click();
   await start('/live/cloud', { lang: 'en', voice: eleven, brain: 'gemini', cloud: true, stream: true });
   assert($('start').disabled);
@@ -155,8 +155,8 @@ test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por esc
   select('lang', 'ln');
   assert.equal($('voice').value, native);
   assert.equal($('brain').value, native);
-  assert.match($('availability').textContent, /Gemini Live em lingala é experimental.*Google não lista/);
-  assert.equal($('privacy').textContent, 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar.');
+  assert.match($('availability').textContent, /Gemini Live in Lingala is experimental.*Google does not list/);
+  assert.equal($('privacy').textContent, 'Google (Gemini Live) receives continuous audio, pauses included, until you end.');
   assert($('start').disabled && !$('authorization').hidden);
   $('cloud').click();
   pending.resolve({ ...local, languages: ['ln'] });
@@ -167,9 +167,9 @@ test('LN no site: os dois pares usam áudio contínuo com aviso e aceite por esc
   $('cloud').click();
   select('voice', eleven);
   assert.equal($('brain').value, 'gemini');
-  assert.match($('availability').textContent, /Gemini Live ouve.*ElevenLabs lê/);
-  assert.equal($('privacy').textContent, 'O Google (Gemini Live) recebe áudio contínuo, inclusive nas pausas, até você encerrar. ' +
-    'A ElevenLabs recebe apenas o texto da resposta.');
+  assert.match($('availability').textContent, /Gemini Live listens.*ElevenLabs reads/);
+  assert.equal($('privacy').textContent, 'Google (Gemini Live) receives continuous audio, pauses included, until you end. ' +
+    'ElevenLabs receives only the text of the answer.');
   assert($('start').disabled && !$('authorization').hidden);
   $('cloud').click();
   await start('/live/cloud', { lang: 'ln', voice: eleven, brain: 'gemini', cloud: true, stream: true, audioTo: 'gemini' });
@@ -233,7 +233,7 @@ test('Código inválido, 403 e 429 não liberam a conversa nem guardam o código
     await tick();
     assert.equal($('code').value, '');
     assert($('start').disabled && !$('unlock').disabled);
-    assert.match($('access-status').textContent, status === 429 ? /aguarde|tentativas/i : /código/i);
+    assert.match($('access-status').textContent, status === 429 ? /wait|attempts/i : /code/i);
   }
   await start('/live', { lang: 'ln', voice: 'local', brain: 'rules', cloud: false }, 'auto');
 });
@@ -255,6 +255,6 @@ test('Localhost mantém LN só local mesmo quando anuncia as duas IAs', async t 
   const enabled = id => Array.from($(id).options).filter(o => !o.disabled).map(o => o.value);
   assert.deepEqual(enabled('voice'), ['local']);
   assert.deepEqual(enabled('brain'), ['rules']);
-  assert.match($('availability').textContent, /só voz local/);
+  assert.match($('availability').textContent, /only the local voice/);
   assert($('authorization').hidden && !$('start').disabled && !$('auto').disabled);
 });
