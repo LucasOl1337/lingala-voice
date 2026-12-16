@@ -270,7 +270,7 @@ async function checkInput() {
   const test = checking = {};
   check.textContent = 'Stop test';
   signal.textContent = 'Waiting for permission…';
-  test.timeout = setTimeout(() => stopCheck('Tempo esgotado. Tente novamente.'), 30000);
+  test.timeout = setTimeout(() => stopCheck('Timed out. Please try again.'), 30000);
   try {
     const audio = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
     if (device?.value) audio.deviceId = { exact: device.value };

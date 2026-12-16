@@ -32,7 +32,7 @@ function display({ stage, status, prompt, heard }, hasAnswer) {
   el('question').hidden = !prompt;
   el('prompt').textContent = prompt;
   el('transcript').hidden = !hasAnswer;
-  el('heard').textContent = hasAnswer ? heard || 'Nenhuma fala reconhecida.' : '';
+  el('heard').textContent = hasAnswer ? heard || 'No speech recognized.' : '';
   el('turns').scrollTop = 0;
 }
 
@@ -233,7 +233,7 @@ class Conversation {
         if (this.timing) this.timing.voiceEnd = voiceEnd;
         this.overlap = false;
         this.awaitingReply = true;
-        show('waiting', 'Aguardando resposta. Pode continuar falando.');
+        show('waiting', 'Waiting for the answer. You can keep talking.');
       }
       return;
     }
